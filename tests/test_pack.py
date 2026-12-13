@@ -242,6 +242,109 @@ catalog_price("cat-price-missing", None,
 catalog_price("cat-price-prose", "حوالي 199",
               {"original_price": "249", "now_price": "199", "ends": future}, 1)
 
+# 7e. the five defects the store owner found, plus structured store policies
+product = copy.deepcopy(BASE)
+product["price"] = 199
+code, out, err = run([PAGE, write(product, "price-as-number")])
+case("numeric price reaches the page", code == 0 and "199" in out and "السعر" in out, "")
+
+for name, phrase in (
+    ("discount-invite", "لا تفوت خصم 50%"),
+    ("discount-up-to", "خصم يصل إلى 70%"),
+    ("discount-plural", "تخفيضات 50%"),
+):
+    expect(name, phrase, "error")
+
+d = copy.deepcopy(BASE)
+d["policy_facts"] = {"shipping_days": {"min": 2, "max": 4}, "return_days": 14,
+                     "warranty_months": 6, "cod": True}
+d["bullets"] = ["ضمان 6 أشهر"]
+code, _, err = run([PAGE, "--check", write(d, "warranty-months")])
+case("6 أشهر matches a 6-month policy", code == 0, err.strip().splitlines()[-1][:80] if err else "")
+
+d = copy.deepcopy(BASE)
+d["policy_facts"] = {"shipping_days": {"min": 2, "max": 4}, "return_days": 14,
+                     "warranty_months": 6, "cod": True}
+d["bullets"] = ["ضمان سنة"]
+code, _, err = run([PAGE, "--check", write(d, "warranty-year")])
+case("سنة against a 6-month policy", code == 1, "")
+
+for name, cod, phrase, want in (
+    ("cod-false-page-yes", False, "الدفع عند الاستلام متاح", 1),
+    ("cod-false-page-no", False, "الدفع عند الاستلام غير متاح", 0),
+    ("cod-true-page-yes", True, "الدفع عند الاستلام متاح", 0),
+    ("cod-true-page-no", True, "الدفع عند الاستلام غير متاح", 1),
+):
+    d = copy.deepcopy(BASE)
+    d["policy_facts"] = {"shipping_days": {"min": 2, "max": 4}, "return_days": 14, "cod": cod}
+    d["bullets"] = [phrase]
+    code, _, err = run([PAGE, "--check", write(d, name)])
+    case("%-22s rc=%d" % (name, want), code == want, err.strip().splitlines()[-1][:80] if err else "")
+
+d = copy.deepcopy(BASE)
+d["policy_facts"] = {"shipping_days": {"min": 2, "max": 4}}
+d["bullets"] = ["التوصيل خلال يوم واحد"]
+code, _, err = run([PAGE, "--check", write(d, "speed-vs-facts")])
+case("faster delivery than the fact", code == 1, "")
+
+d = copy.deepcopy(BASE)
+d["policy_facts"] = {"shipping_days": {"min": 2, "max": 4}, "free_shipping_over": 200}
+d["bullets"] = ["شحن مجاني فوق 200 ريال"]
+code, _, err = run([PAGE, "--check", write(d, "free-over-facts")])
+case("free shipping declared as a fact", code == 0, "")
+
+d = copy.deepcopy(BASE)
+d["policy_facts"] = {"return_days": 14}
+d["bullets"] = ["استرجاع 7 أيام"]
+code, _, err = run([PAGE, "--check", write(d, "return-vs-facts")])
+case("return window against the fact", code == 1, "")
+
+d = copy.deepcopy(BASE)
+d.pop("policy_facts", None)
+d["policies"] = {"الاسترجاع": "14 يوم", "الضمان": "ضمان كامل على العبوة",
+                 "الشحن": "2–4 أيام", "الدفع عند الاستلام": "متاح"}
+d["bullets"] = ["ضمان 6 أشهر"]
+code, _, err = run([PAGE, "--check", write(d, "legacy-no-number")])
+case("legacy policy with no number is refused", code == 1 and "مفيهاش رقم" in err, "")
+
+d = copy.deepcopy(BASE)
+d.pop("policy_facts", None)
+d["policies"] = {"الاسترجاع": "14 يوم", "الضمان": "6 أشهر",
+                 "الشحن": "2–4 أيام", "الدفع عند الاستلام": "غير متاح"}
+d["bullets"] = ["الدفع عند الاستلام متاح"]
+code, _, err = run([PAGE, "--check", write(d, "legacy-cod")])
+case("legacy cod contradiction", code == 1 and "غير متاح" in err, "")
+
+d = copy.deepcopy(BASE)
+d.pop("policy_facts", None)
+d["policies"] = {"الاسترجاع": "14 يوم", "الضمان": "6 أشهر",
+                 "الشحن": "2–4 أيام", "الدفع عند الاستلام": "حسب المدينة"}
+d["bullets"] = ["الدفع عند الاستلام متاح"]
+code, _, err = run([PAGE, "--check", write(d, "legacy-ambiguous")])
+case("legacy ambiguous cod is refused", code == 1 and "مش واضح" in err, "")
+
+data = copy.deepcopy(CAT)
+data["products"][0]["sku"] = 12345
+code, out, err = run([CATALOG, write(data, "catalog-sku-number"),
+                      "--out", os.path.join(WORK, "catalog-sku-number")])
+rows = list(csv.DictReader(open(
+    os.path.join(WORK, "catalog-sku-number", "products_for_import.csv"), encoding="utf-8-sig")))
+case("numeric sku builds and exports", code == 0 and rows[0]["sku"] == "12345", "")
+
+for name, mutate in (
+    ("catalog-name-number", lambda data: data["products"][0].__setitem__("name", 123)),
+    ("catalog-price-dict", lambda data: data["products"][0].__setitem__("price", {})),
+    ("catalog-bullets-ints", lambda data: data["products"][0].__setitem__("bullets", [1, 2])),
+    ("catalog-specs-list", lambda data: data["products"][0].__setitem__("specs", [1])),
+    ("catalog-faq-int", lambda data: data["products"][0].__setitem__("faq", [{"q": 1, "a": 2}])),
+    ("catalog-store-name-int", lambda data: data["store"].__setitem__("name", 5)),
+):
+    data = copy.deepcopy(CAT)
+    mutate(data)
+    code, out, err = run([CATALOG, write(data, name), "--out", os.path.join(WORK, name)])
+    case("%-24s no crash" % name, "Traceback" not in err and code in (1, 2),
+         err.strip().splitlines()[-1][:80] if err else "")
+
 # 8. the Arabic percent sign reads like the Latin one, in both orders
 for index, phrase in enumerate(["خصم ٧٠٪", "٧٠٪ خصم", "70% خصم"]):
     expect("percent-%02d" % index, phrase, "error")
