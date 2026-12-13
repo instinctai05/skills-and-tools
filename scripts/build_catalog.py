@@ -43,6 +43,7 @@ from build_product_page import (  # noqa: E402
     check_policies,
     check_specs,
     render,
+    text,
 )
 
 CURRENCY = {
@@ -118,7 +119,7 @@ def build_preview(store, items, path):
 </article>""")
     doc = f"""<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<title>{html.escape(store.get('name', 'Preview'))}</title>
+<title>{html.escape(store['name'])}</title>
 <style>
  body{{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;margin:0;background:#f7f7f8;color:#16181d}}
  header{{padding:24px;background:#fff;border-bottom:1px solid #e6e6ea}}
@@ -130,12 +131,40 @@ def build_preview(store, items, path):
  th,td{{border:1px solid #e6e6ea;padding:8px;text-align:start}} th{{background:#fafafa;width:40%}}
  .faq h3{{font-size:15px;margin:14px 0 4px}} .faq p{{margin:0;color:#3c4048}}
 </style></head><body>
-<header><strong>{html.escape(store.get('name', 'Preview'))}</strong>
+<header><strong>{html.escape(store['name'])}</strong>
 <span> · {html.escape(store.get('market', ''))} · {html.escape(store.get('dialect', ''))}</span></header>
 <main>{''.join(rows)}</main></body></html>
 """
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(doc)
+
+
+def _description_cell(product):
+    """The description column is pasted into a store editor: plain lines, no
+    markdown, no spec table header, and no SEO block. Bullets use a real bullet
+    character so the cell never starts with a dash a spreadsheet reads as a formula."""
+    lines = []
+    if text(product.get("short_description")):
+        lines.append(text(product["short_description"]))
+    bullets = [text(b) for b in (product.get("bullets") or []) if text(b)]
+    if bullets:
+        lines.extend("• " + b for b in bullets)
+    specs = product.get("specs") or {}
+    if isinstance(specs, dict) and specs:
+        lines.append("")
+        lines.extend(f"{k}: {v}" for k, v in specs.items())
+    before = [text(b) for b in (product.get("before_you_order") or []) if text(b)]
+    if before:
+        lines.append("")
+        lines.append("قبل ما تطلب:")
+        lines.extend("• " + b for b in before)
+    faq = product.get("faq") or []
+    if isinstance(faq, list) and faq:
+        lines.append("")
+        for item in faq:
+            if isinstance(item, dict) and text(item.get("q")):
+                lines.append(f"س: {text(item.get('q'))} — ج: {text(item.get('a'))}")
+    return "\n".join(lines)
 
 
 NUMERIC_COLUMNS = ("price", "stock")
@@ -200,6 +229,15 @@ def main():
         print("لا يوجد منتجات في الملف", file=sys.stderr)
         return 1
 
+    store_name = str(store.get("name") or "").strip()
+    if not store_name or store_name in ("Preview", "[أكمل]", "اسم المتجر"):
+        print(
+            "«store.name» ناقص أو لسه اسم مؤقت — اكتب اسم المتجر الحقيقي قبل البناء، "
+            "لأن صفحة المعاينة بتطبع الاسم ده.",
+            file=sys.stderr,
+        )
+        return 2
+
     os.makedirs(os.path.join(args.out, "pages"), exist_ok=True)
     errors, warnings, items, rows, seen_titles, seen_slugs = [], [], [], [], {}, {}
 
@@ -232,23 +270,26 @@ def main():
         slug = slugify(p, i)
         seen_slugs[slug] = seen_slugs.get(slug, 0) + 1
 
-        page = render(p, draft=bool(product_errors))
+        currency = CURRENCY.get((store.get("currency") or "").upper(), store.get("currency") or "")
+        page = render(dict(p, currency=currency), draft=bool(product_errors))
         if not args.check:
             with open(os.path.join(args.out, "pages", f"{slug}.md"), "w", encoding="utf-8") as fh:
                 fh.write(page)
         items.append((p, page))
         seo = p.get("seo") or {}
+        # ranges are rewritten in words here too: the store editor renders a
+        # Western-digit range backwards, and the sheet is pasted into it
         rows.append({
             "sku": p.get("sku", ""),
-            "name": title,
-            "short_description": p.get("short_description", ""),
-            "description": page.replace("\n", "<br>"),
+            "name": bidi(title),
+            "short_description": bidi(text(p.get("short_description"))),
+            "description": bidi(_description_cell(p)),
             "price": p.get("price", ""),
             "stock": p.get("stock", ""),
-            "seo_title": seo.get("title", ""),
-            "meta_description": seo.get("meta", ""),
-            "keywords": ", ".join(seo.get("keywords") or []),
-            "image_alt": seo.get("alt", ""),
+            "seo_title": bidi(text(seo.get("title"))),
+            "meta_description": bidi(text(seo.get("meta"))),
+            "keywords": bidi(", ".join(seo.get("keywords") or [])),
+            "image_alt": bidi(text(seo.get("alt"))),
         })
 
     for t, n in seen_titles.items():
@@ -272,6 +313,10 @@ def main():
         )
 
     if not args.check:
+        for stale in ("products_for_import.csv", "products_for_import.DRAFT.csv"):
+            path = os.path.join(args.out, stale)
+            if os.path.exists(path):
+                os.remove(path)
         suffix = ".DRAFT" if errors else ""
         csv_path = os.path.join(args.out, f"products_for_import{suffix}.csv")
         if csv_blocked:

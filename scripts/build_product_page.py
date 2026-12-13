@@ -56,16 +56,30 @@ FREE_PATTERNS = [
     r"على\s*حساب(?:نا|ه|ها|المتجر)", r"free\s+shipping",
     r"ما\s*عليك\s*(?:أي\s*)?(?:تكلفة|مبلغ|شي)", r"بدون\s*تكلفة", r"بلا\s*تكلفة",
     r"تكلفة\s*الشحن\s*علينا", r"الشحن\s*مجاناً",
-    r"ضمان\s*(?:سنة|سنتين|مدى\s*الحياة|كامل|شامل)", r"ضمان\s*\d+\s*(?:سنة|شهر|يوم)",
-    r"أصلي\s*(?:100|١٠٠)|(?:100|١٠٠)\s*%\s*أصلي",
+    r"ضمان\s*(?:سنة|سنوات|سنتين|مدى\s*الحياة|كامل|شامل)",
+    r"ضمان\s*\d+\s*(?:سنة|سنوات|شهر|شهور|أشهر|يوم|أيام)",
 ]
+
+# a same-hour or same-day delivery promise is a shipping policy, not copy
+FAST_RE = re.compile(r"(?:توصيل|شحن|يوصل|التوصيل)[^،.]{0,14}?(?:نفس\s*اليوم|ساعة|ساعتين)")
+
+# an authenticity claim is a content claim, not a free promise: it needs the
+# store to declare where the goods come from
+AUTH_RE = re.compile(r"أصلي\s*(?:100|١٠٠)|(?:100|١٠٠)\s*%\s*أصلي")
 FREE_RE = re.compile("|".join(FREE_PATTERNS))
 
 # medical and superiority claims, matched on word stems so a paraphrase
 # ("يعالج", "الشفاء", "معالجة") cannot slip past an exact-phrase list
 CLAIM_RE = re.compile(
-    r"يعالج|عالج|علاج|يشفي|شفاء|الشفاء|مضمون|الأفضل\s+(?:في|بال)|أرخص\s*سعر|أفضل\s*سعر|رقم\s*واحد"
+    r"يعالج|عالج|علاج|يشفي|شفاء|الشفاء|مضمون|الأفضل\s+(?:في|بال)|أفضل\s+(?:عطر|منتج|متجر|في|بال)"
+    r"|أرخص\s*سعر|أفضل\s*سعر|رقم\s*واحد|حب\s*الشباب|تخسيس|إنقاص\s*الوزن|ينقص\s*وزن"
+    r"|يخفض\s*(?:السكر|الضغط)|السكري|يقضي\s*على|نهائيا|قبل\s*وبعد"
+    r"|ما\s*في\s*مثله|ما\s*له\s*مثيل|لا\s*مثيل|بلا\s*منافس"
 )
+# a superiority phrase is a claim, never a negation ("ما في مثله يشفي" is a promise)
+SUPERIORITY = ("ما في مثله", "ما له مثيل", "لا مثيل", "بلا منافس")
+# legitimate uses of a banned stem, where the word is not a health claim
+EXEMPT = ("العلاج الطبيعي", "علاج طبيعي", "العلاج الفيزيائي", "جلسات علاج")
 NEGATIONS = ["لا ", "لا‌", "ليس", "ليست", "غير ", "بدون", "ما ", "مش ", "لم ", "لن ", "دون "]
 LRM = "\u200e"
 RANGE = re.compile(r"(?<!\d)(\d{1,3})\s*[–—-]\s*(\d{1,3})(?!\d)")
@@ -113,6 +127,12 @@ def all_text(data):
             parts.append(text(q.get("a")))
     for v in (data.get("specs") or {}).values():
         parts.append(text(str(v)))
+    seo = data.get("seo") or {}
+    if isinstance(seo, dict):
+        parts.append(text(seo.get("title")))
+        parts.append(text(seo.get("meta")))
+        parts.append(text(seo.get("alt")))
+        parts.append(" ".join(seo.get("keywords") or []))
     return " ".join(parts)
 
 
@@ -135,8 +155,10 @@ def check_limits(data):
     elif short and len(short) < 120:
         warnings.append(f"الوصف المختصر قصير ({len(short)} حرفاً) — الأفضل 150–250")
     meta = text(data.get("meta_description"))
-    if meta and not (120 <= len(meta) <= 160):
-        warnings.append(f"وصف ميتا {len(meta)} حرفاً — الأفضل 150–160")
+    if meta and not (140 <= len(meta) <= 160):
+        warnings.append(
+            f"وصف ميتا {len(meta)} حرفاً — الأفضل من 150 إلى 160، والفحص بيقبل من 140"
+        )
     return errors, warnings
 
 
@@ -176,10 +198,23 @@ def check_faq(data):
     return errors, warnings
 
 
-def _negated(value, start, window=22):
-    """True when the claim is negated just before it ("لا يعالج", "الشحن غير مجاني")."""
+def _negated(value, start, window=14):
+    """True only when a negation cue sits immediately before the claim.
+
+    A wide window used to swallow real promises ("ما في مثله يشفي"), so the cue
+    must be the closest thing before the claim, and superiority phrases are
+    excluded from counting as negation.
+    """
     head = value[max(0, start - window):start]
-    return any(n in head for n in NEGATIONS)
+    if any(phrase in head for phrase in SUPERIORITY):
+        return False
+    return bool(re.search(r"(?:^|\s)(?:لا|ليس|ليست|غير|بدون|دون|لم|لن|ما)\s+\S{0,8}\s*$", head))
+
+
+def _exempt(value, start, span):
+    """A banned stem used in a legitimate phrase (physiotherapy, not a cure claim)."""
+    around = value[max(0, start - 25):start + span + 25]
+    return any(phrase in around for phrase in EXEMPT)
 
 
 def _in_question(value, start):
@@ -239,24 +274,93 @@ def load_json(path):
         return None, f"الملف مش JSON صحيح: سطر {exc.lineno}، عمود {exc.colno} — {exc.msg}"
 
 
+# a discount or a countdown needs a declared offer; a plain percentage
+# ("أصلي 100%") is a product claim, not a price
+OFFER_RE = re.compile(
+    r"خصم\s*\d+|تخفيض\s*\d+|وفر\s*\d+\s*%|\d+\s*%\s*(?:خصم|تخفيض|off)"
+    r"|باقي\s*\d+\s*(?:قطع|حبة|قطعة)|آخر\s*\d+\s*(?:قطع|حبة|قطعة)"
+    r"|لفترة\s*محدودة|عرض\s*محدود|الكمية\s*محدودة", re.I)
+
+
+def _fields(obj, skip=("policies",)):
+    """Every string the buyer will read, one field at a time.
+
+    Checking the whole JSON in one blob made a question mark in the FAQ turn a
+    claim in the bullet list into a question. Each field is its own context.
+    """
+    out = []
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            if key in skip:
+                continue
+            out.extend(_fields(value, skip))
+    elif isinstance(obj, list):
+        for value in obj:
+            out.extend(_fields(value, skip))
+    elif isinstance(obj, str):
+        out.append(obj)
+    return out
+
+
 def check_claims(data):
-    errors = []
-    blob = json.dumps(data, ensure_ascii=False)
-    for phrase in BANNED:
-        start = blob.find(phrase)
-        while start != -1:
-            if not (_negated(blob, start) or _in_question(blob, start)):
-                errors.append(f"ادعاء يحتاج مصدراً أو حذفاً: «{phrase}»")
-                break
-            start = blob.find(phrase, start + 1)
-    for m in CLAIM_RE.finditer(blob):
-        if _negated(blob, m.start()) or _in_question(blob, m.start()):
+    errors, seen = [], set()
+
+    def add(message):
+        if message not in seen:
+            seen.add(message)
+            errors.append(message)
+
+    offer = data.get("offer") if isinstance(data.get("offer"), dict) else {}
+    for field in _fields(data):
+        norm = _norm(field)
+        if not norm:
             continue
-        phrase = m.group(0)
-        if any(phrase in b for b in BANNED):
+        for phrase in BANNED:
+            start = norm.find(phrase)
+            while start != -1:
+                if not (_negated(norm, start) or _in_question(norm, start)
+                        or _exempt(norm, start, len(phrase))):
+                    add(f"ادعاء يحتاج مصدراً أو حذفاً: «{phrase}»")
+                    break
+                start = norm.find(phrase, start + 1)
+        for m in CLAIM_RE.finditer(norm):
+            if _negated(norm, m.start()) or _in_question(norm, m.start()) \
+                    or _exempt(norm, m.start(), len(m.group(0))):
+                continue
+            phrase = m.group(0)
+            if any(phrase in b for b in BANNED):
+                continue
+            add(f"ادعاء طبي أو تمييز بلا دليل: «{phrase}» — احذفه أو حوّله لوصف للمنتج")
+        if offer:
             continue
-        errors.append(f"ادعاء طبي أو تمييز بلا دليل: «{phrase}» — احذفه أو حوّله لوصف للمنتج")
+        for m in OFFER_RE.finditer(norm):
+            if _negated(norm, m.start()) or _in_question(norm, m.start()):
+                continue
+            add(
+                f"خصم أو استعجال «{m.group(0).strip()}» من غير عرض معلن — "
+                f"أضف سعر قبل ونهاية العرض في offer أو احذفه"
+            )
+            break
     return errors, []
+
+
+DURATION_WORDS = {"سنة": 365, "عام": 365, "سنتين": 730, "عامين": 730,
+                  "شهر": 30, "شهور": 30, "أشهر": 30, "شهرين": 60}
+
+
+def _durations(sentence):
+    """Read a return or warranty window in days, whether it is written 14 يوم,
+    أسبوعين or سنة. A page that says "ضمان سنة" against a 14-day policy is the
+    kind of mismatch that turns into a refund argument."""
+    days = {int(x) for x in re.findall(r"(\d+)\s*(?:يوم|أيام|يومًا)", sentence)}
+    for word, value in DURATION_WORDS.items():
+        if word in sentence:
+            days.add(value)
+    if "أسبوع" in sentence or "أسابيع" in sentence:
+        days.add(7)
+    if "أسبوعين" in sentence:
+        days.add(14)
+    return days
 
 
 def check_policies(data):
@@ -271,6 +375,9 @@ def check_policies(data):
     declared = data.get("policies") or {}
     if not isinstance(declared, dict):
         declared = {}
+    for key, value in declared.items():
+        if not str(value).strip():
+            errors.append(f"سياسة «{key}» فاضية — عبّئها من ملف المتجر أو احذفها")
     for topic, words in POLICY_TOPICS.items():
         mentioned = any(w in blob for w in words)
         if mentioned and topic not in declared:
@@ -281,8 +388,14 @@ def check_policies(data):
     norm = _norm(blob if isinstance(blob, str) else " ".join(str(v) for v in blob))
     declared_norm = _norm(" ".join(f"{k} {v}" for k, v in declared.items()))
     for phrase in FREE_CLAIMS:
+        at = norm.find(phrase)
+        if at != -1 and _negated(norm, at):
+            continue
         if phrase in norm and phrase not in declared_norm:
-            warnings.append(f"«{phrase}» وعد مجاني — لازم يكون مكتوباً في سياسة المتجر حرفياً")
+            errors.append(
+                f"«{phrase}» وعد مجاني — لازم يكون مكتوباً في سياسة المتجر حرفياً، "
+                f"وإلا الصفحة بتوعد بحاجة المتجر مش قالها"
+            )
     sentences = re.split(r"[.!؟\n•\-–]", blob if isinstance(blob, str) else " ".join(map(str, blob)))
     for topic in ("الاسترجاع", "الضمان"):
         if topic not in declared:
@@ -293,12 +406,37 @@ def check_policies(data):
         for sent in sentences:
             if not re.search(r"استرجاع|إرجاع|استبدال|ضمان", sent):
                 continue
-            for n in sorted({int(x) for x in re.findall(r"(\d+)\s*(?:يوم|أيام)", sent)}):
+            # only the window that follows the return or warranty word counts: a
+            # shipping window in the same sentence ("الشحن من 2 إلى 4 أيام") is not
+            # a return period
+            near = set()
+            for hit in re.finditer(r"استرجاع|إرجاع|استبدال|ضمان", sent):
+                tail = sent[hit.end():hit.end() + 22]
+                near |= _durations(re.split(r"[،.؛!؟]", tail)[0])
+            for n in sorted(near):
                 if n not in declared_days:
                     errors.append(
                         f"مدة «{topic}» في الصفحة ({n} يوم) مش زي المعلن في policies "
                         f"({'، '.join(str(d) for d in sorted(declared_days))} يوم)"
                     )
+    for m in AUTH_RE.finditer(norm):
+        if _negated(norm, m.start()) or "أصال" in declared_norm or "أصل" in declared_norm:
+            continue
+        errors.append(
+            f"«{m.group(0).strip()}» ادعاء أصالة — أضف سطر «الأصالة» في policies "
+            f"(المصدر والفاتورة) أو احذف الرقم"
+        )
+        break
+    for m in FAST_RE.finditer(norm):
+        if _negated(norm, m.start()):
+            continue
+        if m.group(0).split()[-1] in declared_norm:
+            continue
+        errors.append(
+            f"وعد بوقت توصيل «{m.group(0).strip()}» — مش معلن في سياسة الشحن. "
+            f"اكتب المدة الحقيقية من ملف المتجر أو احذف الوعد"
+        )
+        break
     for m in FREE_RE.finditer(norm):
         if _negated(norm, m.start()):
             continue
@@ -313,12 +451,17 @@ def check_policies(data):
 
 
 EGYPT = ["عايز", "عاوز", "خد ", "هيوصلك", "بتاع", "كمان", "خليك", "إيه", "ازاي", "مش "]
-GULF = ["تبي", "تبا", "وش ", "الحين", "يوصلك", "خله", "خلّه", "ابيه", "شنو", "تقدر"]
+GULF = ["تبي", "تبا", "وش ", "الحين", "يوصلك", "خله", "خلّه", "ابيه", "شنو"]
 
 
 def _norm(value):
-    v = re.sub(r"[\u064B-\u065F\u0670]", "", value or "")
-    v = re.sub(r"[^\w\s\u0600-\u06FF]", " ", v)
+    """Normalize before any matching: tatweel and diacritics break a stem match,
+    and Arabic-Indic digits must compare as digits."""
+    v = value or ""
+    v = re.sub("[\u0640]", "", v)
+    v = re.sub("[\u064B-\u065F\u0670]", "", v)
+    v = v.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    v = re.sub(r"[^\w\s\u0600-\u06FF%؟!.،]", " ", v)
     return " ".join(v.split()).lower()
 
 
@@ -344,10 +487,10 @@ def check_quality(data):
     for label, items in (("الوصف", body), ("النقاط", bullets), ("المواصفات", specs), ("الأسئلة", answers)):
         for item in items:
             t = _tokens(item)
-            if len(t) < 2:
+            if len(t) < 3:
                 continue
             for other_label, other_item, other_t in seen:
-                if not other_t:
+                if not other_t or len(other_t) < 3:
                     continue
                 if t <= name_tokens or other_t <= name_tokens:
                     continue
@@ -365,7 +508,10 @@ def check_quality(data):
     if egypt and gulf:
         warnings.append(f"لهجة مختلطة: مصري ({', '.join(egypt[:3])}) وخليجي ({', '.join(gulf[:3])}) في نفس الصفحة")
 
-    for sentence in re.split(r"[.!؟\n]+", all_text(data)):
+    prose = " ".join([
+        text(data.get("short_description")), text(data.get("result_line")),
+    ] + [text(q.get("a")) for q in (data.get("faq") or []) if isinstance(q, dict)])
+    for sentence in re.split(r"[.!؟\n]+", prose):
         words = sentence.split()
         if len(words) > 25:
             warnings.append(f"جملة طويلة ({len(words)} كلمة): «{sentence.strip()[:50]}…» قسّمها")
@@ -381,6 +527,16 @@ def check_markers(data):
     return []
 
 
+def _price_line(data):
+    """A number with no currency is not a price the buyer can act on."""
+    price = text(data.get("price"))
+    note = text(data.get("price_note"))
+    currency = text(data.get("currency"))
+    if price and currency and re.fullmatch(r"[\d.,\s]+", price):
+        price = f"{price} {currency}"
+    return " ".join(x for x in (price, note) if x)
+
+
 def render(data, draft=False):
     out = []
     if draft:
@@ -390,6 +546,10 @@ def render(data, draft=False):
     out.append("")
     if text(data.get("short_description")):
         out.append(bidi(text(data["short_description"])))
+        out.append("")
+    price = _price_line(data)
+    if price:
+        out.append(f"**السعر:** {bidi(price)}")
         out.append("")
     if text(data.get("result_line")):
         out.append(bidi(text(data["result_line"])))
