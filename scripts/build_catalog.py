@@ -44,6 +44,7 @@ from build_product_page import (  # noqa: E402
     check_specs,
     render,
     text,
+    as_text,
 )
 
 CURRENCY = {
@@ -58,7 +59,7 @@ IMPORT_COLUMNS = [
 
 
 def slugify(product, index):
-    raw = (product.get("sku") or f"product-{index}").strip().lower()
+    raw = (as_text(product.get("sku")) or f"product-{index}").lower()
     raw = re.sub(r"[^a-z0-9\u0600-\u06FF]+", "-", raw).strip("-")
     return raw or f"product-{index}"
 
@@ -89,10 +90,11 @@ def missing_facts(product):
 def build_preview(store, items, path):
     rows = []
     for p, page in items:
-        name = html.escape(bidi(p.get("name", "")))
-        short = html.escape(bidi(p.get("short_description", "")))
-        raw_price = str(p.get("price") or p.get("price_note") or "")
-        cur = CURRENCY.get((store.get("currency") or "").upper(), store.get("currency") or "")
+        name = html.escape(bidi(as_text(p.get("name"))))
+        short = html.escape(bidi(as_text(p.get("short_description"))))
+        raw_price = as_text(p.get("price")) or as_text(p.get("price_note"))
+        cur_code = as_text(store.get("currency"))
+        cur = CURRENCY.get(cur_code.upper(), cur_code)
         price = html.escape(f"{raw_price} {cur}".strip())
         bullets = "".join(f"<li>{html.escape(bidi(b))}</li>" for b in (p.get("bullets") or []))
         specs = "".join(
@@ -119,7 +121,7 @@ def build_preview(store, items, path):
 </article>""")
     doc = f"""<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<title>{html.escape(store['name'])}</title>
+<title>{html.escape(as_text(store.get('name')))}</title>
 <style>
  body{{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;margin:0;background:#f7f7f8;color:#16181d}}
  header{{padding:24px;background:#fff;border-bottom:1px solid #e6e6ea}}
@@ -131,8 +133,8 @@ def build_preview(store, items, path):
  th,td{{border:1px solid #e6e6ea;padding:8px;text-align:start}} th{{background:#fafafa;width:40%}}
  .faq h3{{font-size:15px;margin:14px 0 4px}} .faq p{{margin:0;color:#3c4048}}
 </style></head><body>
-<header><strong>{html.escape(store['name'])}</strong>
-<span> · {html.escape(store.get('market', ''))} · {html.escape(store.get('dialect', ''))}</span></header>
+<header><strong>{html.escape(as_text(store.get('name')))}</strong>
+<span> · {html.escape(as_text(store.get('market')))} · {html.escape(as_text(store.get('dialect')))}</span></header>
 <main>{''.join(rows)}</main></body></html>
 """
     with open(path, "w", encoding="utf-8") as fh:
@@ -221,6 +223,17 @@ def main():
         print("الملف لازم يكون كائن JSON فيه store و products.", file=sys.stderr)
         return 2
     store = data.get("store") or {}
+    if not isinstance(store, dict):
+        print("«store» لازم يكون كائن JSON فيه name و currency.", file=sys.stderr)
+        return 2
+    for key in ("name", "currency", "market", "dialect"):
+        value = store.get(key)
+        if value is not None and not isinstance(value, str):
+            print(
+                f"«store.{key}» لازم يكون نص — الموجود {type(value).__name__}",
+                file=sys.stderr,
+            )
+            return 2
     products = data.get("products") or []
     if not isinstance(products, list):
         print("«products» لازم تكون لستة منتجات.", file=sys.stderr)
@@ -229,7 +242,7 @@ def main():
         print("لا يوجد منتجات في الملف", file=sys.stderr)
         return 1
 
-    store_name = str(store.get("name") or "").strip()
+    store_name = as_text(store.get("name"))
     if not store_name or store_name in ("Preview", "[أكمل]", "اسم المتجر"):
         print(
             "«store.name» ناقص أو لسه اسم مؤقت — اكتب اسم المتجر الحقيقي قبل البناء، "
@@ -252,8 +265,10 @@ def main():
         product_errors = []
         shape = validate_shape(p)
         if shape:
+            # a product whose fields are the wrong type cannot be checked at all:
+            # report every problem and skip it instead of crashing halfway
             errors += [f"#{i}: {x}" for x in shape]
-            product_errors += shape
+            continue
         for fn in (check_limits, check_specs, check_faq, check_claims, check_policies):
             e, w = fn(p)
             product_errors += e
@@ -264,13 +279,14 @@ def main():
         product_errors += e
         errors += [f"#{i}: {x}" for x in e]
 
-        title = (p.get("name") or "").strip()
+        title = as_text(p.get("name"))
         if title:
             seen_titles[title] = seen_titles.get(title, 0) + 1
         slug = slugify(p, i)
         seen_slugs[slug] = seen_slugs.get(slug, 0) + 1
 
-        currency = CURRENCY.get((store.get("currency") or "").upper(), store.get("currency") or "")
+        cur_code = as_text(store.get("currency"))
+        currency = CURRENCY.get(cur_code.upper(), cur_code)
         page = render(dict(p, currency=currency), draft=bool(product_errors))
         if not args.check:
             with open(os.path.join(args.out, "pages", f"{slug}.md"), "w", encoding="utf-8") as fh:
@@ -280,12 +296,12 @@ def main():
         # ranges are rewritten in words here too: the store editor renders a
         # Western-digit range backwards, and the sheet is pasted into it
         rows.append({
-            "sku": p.get("sku", ""),
+            "sku": as_text(p.get("sku")),
             "name": bidi(title),
             "short_description": bidi(text(p.get("short_description"))),
             "description": bidi(_description_cell(p)),
-            "price": p.get("price", ""),
-            "stock": p.get("stock", ""),
+            "price": as_text(p.get("price")),
+            "stock": as_text(p.get("stock")),
             "seo_title": bidi(text(seo.get("title"))),
             "meta_description": bidi(text(seo.get("meta"))),
             "keywords": bidi(", ".join(str(w) for w in (seo.get("keywords") or []))),
@@ -335,15 +351,18 @@ def main():
         lines.append("| --- | --- | --- | --- | --- | --- |")
         for p, _ in items:
             seo = p.get("seo") or {}
+            name = as_text(p.get("name"))
+            short = as_text(p.get("short_description"))
+            meta = as_text(seo.get("meta")) if isinstance(seo, dict) else ""
+            alt = as_text(seo.get("alt")) if isinstance(seo, dict) else ""
             miss = len(missing_facts(p))
             lines.append(
-                f"| {p.get('name','')[:40]} | {len(p.get('name',''))} | "
-                f"{len(p.get('short_description',''))} | {len(seo.get('meta',''))} | "
-                f"{len(seo.get('alt',''))} | {miss} |"
+                f"| {name[:40]} | {len(name)} | {len(short)} | {len(meta)} | "
+                f"{len(alt)} | {miss} |"
             )
         lines.append("")
         for p, _ in items:
-            lines.append(f"## {p.get('name','')}")
+            lines.append(f"## {as_text(p.get('name'))}")
             lines.append("")
             lines.append("**الحقائق المستخدمة:**")
             for k, v in facts_used(p):

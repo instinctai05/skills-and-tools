@@ -88,6 +88,8 @@ CLAIM_RE = re.compile(
     r"|يخفض\s*(?:السكر|الضغط)|السكري"
     r"|ما\s*في\s*مثله|ما\s*له\s*مثيل|لا\s*مثيل|بلا\s*منافس"
 )
+# words that look like "لا" but invite the reader instead of denying a claim
+INVITATIONS = ("تفوت", "يفوتك", "يفوت", "تنسى", "تنساش", "تضيع")
 # a superiority phrase is a claim, never a negation ("ما في مثله يشفي" is a promise)
 SUPERIORITY = ("ما في مثله", "ما له مثيل", "لا مثيل", "بلا منافس")
 # legitimate uses of a banned stem, where the word is not a health claim
@@ -151,6 +153,23 @@ def bidi(value):
 
 def text(value):
     return (value or "").strip() if isinstance(value, str) else ""
+
+
+def as_text(value):
+    """Copy fields are strings, but a price or a stock count is often a number.
+
+    "price": 199 is valid JSON and a perfectly clear price. Dropping it because
+    it is not a string made the price disappear from the page.
+    """
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, bool) or value is None:
+        return ""
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return ("%g" % value)
+    return ""
 
 
 def all_text(data):
@@ -246,7 +265,13 @@ def _negated(value, start, window=14):
     head = value[max(0, start - window):start]
     if any(phrase in head for phrase in SUPERIORITY):
         return False
-    return bool(re.search(r"(?:^|\s)(?:لا|ليس|ليست|غير|بدون|دون|لم|لن|ما)\s+\S{0,8}\s*$", head))
+    found = re.search(r"(?:^|\s)(?:لا|ليس|ليست|غير|بدون|دون|لم|لن|ما)\s+(\S{0,8})\s*$", head)
+    if not found:
+        return False
+    # "لا تفوت خصم 50%" invites the reader to the discount; it negates nothing
+    if any(invite in found.group(1) for invite in INVITATIONS):
+        return False
+    return True
 
 
 def _exempt(value, start, span):
@@ -284,8 +309,24 @@ def validate_shape(data):
             problems.append(
                 f"«{key}» لازم يكون {typ.__name__} — الموجود {type(data[key]).__name__}"
             )
-    if "name" in data and data["name"] is not None and not isinstance(data["name"], str):
-        problems.append("«name» لازم يكون نص")
+    # copy fields are text; a price or a stock count is often a number, and a
+    # number there is clear, not a mistake
+    for key in ("name", "short_description", "result_line", "price_note"):
+        if key not in data or data[key] is None:
+            continue
+        if not isinstance(data[key], str):
+            problems.append(f"«{key}» لازم يكون نص — الموجود {type(data[key]).__name__}")
+    for key in ("sku", "price", "stock", "currency"):
+        if key not in data or data[key] is None:
+            continue
+        value = data[key]
+        if isinstance(value, str):
+            continue
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            continue
+        problems.append(
+            f"«{key}» لازم يكون نص أو رقم — الموجود {type(value).__name__}"
+        )
     bullets = data.get("bullets")
     if isinstance(bullets, list):
         for i, b in enumerate(bullets, 1):
@@ -296,8 +337,39 @@ def validate_shape(data):
         for i, q in enumerate(faq, 1):
             if not isinstance(q, dict):
                 problems.append(f"السؤال {i} لازم يكون كائن فيه q و a")
+    before = data.get("before_you_order")
+    if isinstance(before, list):
+        for i, item in enumerate(before, 1):
+            if not isinstance(item, str):
+                problems.append(f"سطر «قبل ما تطلب» {i} لازم يكون نص")
+    specs = data.get("specs")
+    if isinstance(specs, dict):
+        for key, value in specs.items():
+            if not isinstance(key, str):
+                problems.append(f"اسم المواصفة «{key}» لازم يكون نص")
+            if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+                problems.append(f"قيمة المواصفة «{key}» لازم تكون نص أو رقم")
+    faq = data.get("faq")
+    if isinstance(faq, list):
+        for i, item in enumerate(faq, 1):
+            if isinstance(item, dict):
+                for part in ("q", "a"):
+                    if not isinstance(item.get(part, ""), str):
+                        problems.append(f"السؤال {i}: «{part}» لازم يكون نص")
+    policies = data.get("policies")
+    if isinstance(policies, dict):
+        for key, value in policies.items():
+            if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+                problems.append(f"سياسة «{key}» لازم تكون نص أو رقم")
+    offer = data.get("offer")
+    if offer is not None and not isinstance(offer, dict):
+        problems.append("«offer» لازم يكون كائن فيه original_price و now_price و ends")
     seo = data.get("seo")
     if isinstance(seo, dict):
+        for key in ("title", "meta", "alt"):
+            value = seo.get(key)
+            if value is not None and not isinstance(value, str):
+                problems.append(f"«seo.{key}» لازم يكون نص — الموجود {type(value).__name__}")
         keywords = seo.get("keywords")
         if keywords is not None:
             if not isinstance(keywords, list):
@@ -325,7 +397,8 @@ def load_json(path):
 # a discount or a countdown needs a declared offer; a plain percentage
 # ("أصلي 100%") is a product claim, not a price
 OFFER_RE = re.compile(
-    r"خصم\s*\d+|تخفيض\s*\d+|وفر\s*\d+\s*%|\d+\s*%\s*(?:خصم|تخفيض|off)"
+    r"خصم\s*\d+|تخفيض(?:ات|ات)?\s*\d+|وفر\s*\d+\s*%|\d+\s*%\s*(?:خصم|تخفيض|off)"
+    r"|(?:خصم|تخفيض|توفير|وفر|عرض)[^.،]{0,18}?\d+\s*%"
     r"|باقي\s*\d+\s*(?:قطع|حبة|قطعة)|آخر\s*\d+\s*(?:قطع|حبة|قطعة)"
     r"|لفترة\s*محدودة|عرض\s*محدود|الكمية\s*محدودة", re.I)
 
@@ -550,81 +623,275 @@ def check_claims(data):
     return errors, warnings
 
 
-DURATION_WORDS = {"سنة": 365, "عام": 365, "سنتين": 730, "عامين": 730,
-                  "شهر": 30, "شهور": 30, "أشهر": 30, "شهرين": 60}
+UNIT_DAYS = {
+    "يوم": 1, "أيام": 1, "أسبوع": 7, "أسابيع": 7, "شهر": 30, "أشهر": 30,
+    "شهور": 30, "سنة": 365, "سنوات": 365, "عام": 365, "أعوام": 365,
+}
+WORD_NUMBERS = {
+    "واحد": 1, "واحدة": 1, "اثنين": 2, "اثنتين": 2, "ثلاث": 3, "ثلاثة": 3,
+    "أربع": 4, "أربعة": 4, "خمس": 5, "خمسة": 5, "ست": 6, "ستة": 6,
+    "سبع": 7, "سبعة": 7, "ثمان": 8, "ثمانية": 8, "تسع": 9, "تسعة": 9,
+    "عشر": 10, "عشرة": 10,
+}
+DUAL_DAYS = {"أسبوعين": 14, "شهرين": 60, "سنتين": 730, "عامين": 730}
 
 
 def _durations(sentence):
-    """Read a return or warranty window in days, whether it is written 14 يوم,
-    أسبوعين or سنة. A page that says "ضمان سنة" against a 14-day policy is the
-    kind of mismatch that turns into a refund argument."""
-    days = {int(x) for x in re.findall(r"(\d+)\s*(?:يوم|أيام|يومًا)", sentence)}
-    for word, value in DURATION_WORDS.items():
-        if word in sentence:
+    """Read a window in days, with its multiplier.
+
+    "6 أشهر" is 180 days, not 30: reading the unit and dropping the number made a
+    page that matched its own policy look like a contradiction.
+    """
+    text_value = sentence or ""
+    days = set()
+    for m in re.finditer(
+        r"(\d+)\s*(يوم|أيام|أسبوع|أسابيع|شهر|أشهر|شهور|سنة|سنوات|عام|أعوام)", text_value
+    ):
+        days.add(int(m.group(1)) * UNIT_DAYS[m.group(2)])
+    for m in re.finditer(
+        r"(واحد|واحدة|اثنين|اثنتين|ثلاث|ثلاثة|أربع|أربعة|خمس|خمسة|ست|ستة|"
+        r"سبع|سبعة|ثمان|ثمانية|تسع|تسعة|عشر|عشرة)\s*"
+        r"(يوم|أيام|أسبوع|أسابيع|شهر|أشهر|شهور|سنة|سنوات|عام|أعوام)", text_value
+    ):
+        days.add(WORD_NUMBERS[m.group(1)] * UNIT_DAYS[m.group(2)])
+    for word, value in DUAL_DAYS.items():
+        if word in text_value:
             days.add(value)
-    if "أسبوع" in sentence or "أسابيع" in sentence:
-        days.add(7)
-    if "أسبوعين" in sentence:
-        days.add(14)
+    # a bare unit ("ضمان سنة") counts as one unit, but only when no number is
+    # already in front of it: "14 يوم" is 14 days, not 14 and 1
+    for m in re.finditer(
+        r"(?<![\u0600-\u06FF])(يوم|أسبوع|شهر|سنة|عام)(?=$|[\s،.])", text_value
+    ):
+        before = text_value[max(0, m.start() - 4):m.start()]
+        if re.search(r"\d\s*$", before) or re.search(
+            r"(واحد|واحدة|اثنين|اثنتين|ثلاث|ثلاثة|أربع|أربعة|خمس|خمسة|ست|ستة|"
+            r"سبع|سبعة|ثمان|ثمانية|تسع|تسعة|عشر|عشرة)\s*$", before
+        ):
+            continue
+        days.add(UNIT_DAYS[m.group(1)])
     return days
+
+
+POLICY_FACT_KEYS = ("shipping_days", "return_days", "warranty_months", "cod",
+                    "free_shipping_over")
+COD_YES_RE = re.compile(r"الدفع\s*عند\s*الاستلام[^.،]{0,14}?(?:متاح|متوفر|موجود)")
+COD_NO_RE = re.compile(
+    r"الدفع\s*عند\s*الاستلام[^.،]{0,14}?(?:غير\s*متاح|مش\s*متاح|مش\s*موجود|موقوف)"
+)
+
+
+def _is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _policy_facts(data):
+    """Structured store facts: numbers instead of prose the checker has to guess."""
+    raw = data.get("policy_facts")
+    if raw is None:
+        return None, []
+    if not isinstance(raw, dict):
+        return None, ["«policy_facts» لازم يكون كائن JSON فيه أرقام السياسات"]
+    facts, problems = {}, []
+    shipping = raw.get("shipping_days")
+    if shipping is not None:
+        if isinstance(shipping, dict):
+            low = shipping.get("min")
+            high = shipping.get("max", low)
+            if not _is_number(low) or not _is_number(high):
+                problems.append("«policy_facts.shipping_days» لازم يكون رقم أو {min, max}")
+            elif low > high:
+                problems.append("«policy_facts.shipping_days»: min أكبر من max")
+            else:
+                facts["shipping_min"] = int(low)
+                facts["shipping_max"] = int(high)
+        elif _is_number(shipping):
+            facts["shipping_min"] = facts["shipping_max"] = int(shipping)
+        else:
+            problems.append("«policy_facts.shipping_days» لازم يكون رقم أو {min, max}")
+    for key in ("return_days", "warranty_months"):
+        value = raw.get(key)
+        if value is None:
+            continue
+        if not _is_number(value) or value < 0:
+            problems.append(f"«policy_facts.{key}» لازم يكون رقم موجب")
+        else:
+            facts[key] = int(value)
+    cod = raw.get("cod")
+    if cod is not None:
+        if not isinstance(cod, bool):
+            problems.append("«policy_facts.cod» لازم يكون true أو false")
+        else:
+            facts["cod"] = cod
+    free_over = raw.get("free_shipping_over")
+    if free_over is not None:
+        if _money(free_over) is None:
+            problems.append("«policy_facts.free_shipping_over» لازم يكون رقم")
+        else:
+            facts["free_shipping_over"] = _money(free_over)
+    return facts, problems
+
+
+def _fact_covers(phrase, facts):
+    """True when policy_facts already declares what this phrase promises."""
+    if not facts:
+        return False
+    if "ضمان" in phrase and "warranty_months" in facts:
+        return True
+    if ("شحن" in phrase or "توصيل" in phrase) and "free_shipping_over" in facts:
+        return True
+    return False
+
+
+def _topic_days(norm, pattern, skip_after=()):
+    """Durations written next to a topic word in the page copy.
+
+    "ضمان استرجاع 14 يوم" is a return window, not a 14-day warranty: the word
+    after the topic decides which fact it belongs to.
+    """
+    found = set()
+    for hit in re.finditer(pattern, norm):
+        tail = norm[hit.end():hit.end() + 25]
+        if skip_after and re.match(r"\s*(?:%s)" % "|".join(skip_after), tail):
+            continue
+        found |= _durations(re.split(r"[،.؛!؟]", tail)[0])
+    return found
 
 
 def check_policies(data):
     """A shipping, return, warranty or cash-on-delivery promise is a store fact.
 
-    It is allowed only when the product file declares it under "policies", which
-    is copied from the store profile. Otherwise the page is promising something
-    nobody wrote down.
+    With `policy_facts` the facts are numbers and a page that disagrees is an
+    error. Without it the script reads the free text, and when that text holds no
+    number for a claim the page is making, the page is refused instead of quietly
+    treated as verified.
     """
     errors, warnings = [], []
     blob = all_text(data)
-    declared = data.get("policies") or {}
-    if not isinstance(declared, dict):
-        declared = {}
+    norm = _norm(blob if isinstance(blob, str) else " ".join(str(v) for v in blob))
+    declared = data.get("policies") if isinstance(data.get("policies"), dict) else {}
+    facts, fact_problems = _policy_facts(data)
+    errors += fact_problems
+
     for key, value in declared.items():
         if not str(value).strip():
             errors.append(f"سياسة «{key}» فاضية — عبّئها من ملف المتجر أو احذفها")
     for topic, words in POLICY_TOPICS.items():
-        mentioned = any(w in blob for w in words)
-        if mentioned and topic not in declared:
+        if any(w in blob for w in words) and topic not in declared and facts is None:
             errors.append(
                 f"الصفحة توعد بسياسة «{topic}» وهي غير معلنة في policies — "
                 f"أضفها من ملف المتجر أو احذف الوعد"
             )
-    norm = _norm(blob if isinstance(blob, str) else " ".join(str(v) for v in blob))
     declared_norm = _norm(" ".join(f"{k} {v}" for k, v in declared.items()))
+
+    # cash on delivery: the page and the store have to agree
+    # "غير متاح" contains "متاح": the negative form is read first, so a store
+    # that does not offer cash on delivery is never read as offering it
+    claims_no = COD_NO_RE.search(norm)
+    claims_yes = None if claims_no else COD_YES_RE.search(norm)
+    if claims_yes or claims_no:
+        if facts is not None and "cod" in facts:
+            if claims_yes and not facts["cod"]:
+                errors.append(
+                    "الصفحة بتقول الدفع عند الاستلام متاح، وpolicy_facts.cod = false — "
+                    "الصفحة بتوعد بحاجة المتجر مانعها"
+                )
+            if claims_no and facts["cod"]:
+                errors.append(
+                    "الصفحة بتقول الدفع عند الاستلام غير متاح، وpolicy_facts.cod = true — "
+                    "بتخسر عميل كان متاح له الدفع"
+                )
+        else:
+            cod_policy = _norm(str(declared.get("الدفع عند الاستلام", "")))
+            policy_says_no = bool(re.search(r"غير\s*متاح|مش\s*متاح|مش\s*موجود|موقوف", cod_policy))
+            policy_says_yes = bool(re.search(r"متاح|متوفر|موجود", cod_policy))
+            if not policy_says_no and not policy_says_yes:
+                errors.append(
+                    "الصفحة بتتكلم عن الدفع عند الاستلام والسياسة مكتوبة كلام مش واضح — "
+                    "حدّدها في policy_facts.cod (true أو false)"
+                )
+            elif claims_yes and policy_says_no:
+                errors.append(
+                    "الصفحة بتقول الدفع عند الاستلام متاح، والسياسة بتقول غير متاح — "
+                    "صحّح الصفحة أو الحقيقة"
+                )
+            elif claims_no and policy_says_yes and not policy_says_no:
+                errors.append(
+                    "الصفحة بتقول الدفع عند الاستلام غير متاح، والسياسة بتقول متاح — "
+                    "صحّح الصفحة أو الحقيقة"
+                )
+
+    # return and warranty windows
+    for topic, pattern, fact_key, label in (
+        ("الاسترجاع", r"استرجاع|إرجاع|استبدال", "return_days", "الاسترجاع"),
+        ("الضمان", r"ضمان", "warranty_months", "الضمان"),
+    ):
+        page_days = _topic_days(
+            norm, pattern, skip_after=("استرجاع", "إرجاع", "استبدال") if label == "الضمان" else ()
+        )
+        if not page_days:
+            continue
+        if facts is not None and fact_key in facts:
+            expected = facts[fact_key] * (30 if fact_key == "warranty_months" else 1)
+            wrong = sorted(d for d in page_days if d != expected)
+            if wrong:
+                errors.append(
+                    f"مدة «{label}» في الصفحة ({wrong[0]} يوم) مش زي policy_facts "
+                    f"({expected} يوم)"
+                )
+            continue
+        policy_days = _durations(str(declared.get(topic, "")))
+        if not policy_days:
+            errors.append(
+                f"الصفحة بتذكر مدة «{label}» والسياسة مفيهاش رقم — "
+                f"حدّدها في policy_facts.{fact_key} أو اكتب المدة في policies"
+            )
+            continue
+        wrong = sorted(d for d in page_days if d not in policy_days)
+        if wrong:
+            errors.append(
+                f"مدة «{label}» في الصفحة ({wrong[0]} يوم) مش زي المعلن في policies "
+                f"({'، '.join(str(d) for d in sorted(policy_days))} يوم)"
+            )
+
+    # a delivery speed is a shipping fact
+    for m in FAST_RE.finditer(norm):
+        if _negated(norm, m.start()):
+            continue
+        promised = _durations(m.group(0))
+        if facts is not None and "shipping_min" in facts:
+            if promised and min(promised) < facts["shipping_min"]:
+                errors.append(
+                    f"وعد توصيل «{m.group(0).strip()}» أسرع من policy_facts.shipping_days "
+                    f"(أقل مدة {facts['shipping_min']} يوم)"
+                )
+            break
+        declared_ship = _durations(str(declared.get("الشحن", "")))
+        if not declared_ship:
+            errors.append(
+                f"وعد بوقت توصيل «{m.group(0).strip()}» وسياسة الشحن مفيهاش أرقام — "
+                f"حدّد shipping_days في policy_facts"
+            )
+            break
+        if promised and min(promised) < min(declared_ship):
+            errors.append(
+                f"وعد توصيل «{m.group(0).strip()}» أسرع من المعلن في policies "
+                f"(أقل مدة {min(declared_ship)} يوم)"
+            )
+        break
+
+    # free shipping and free returns need a declared fact
     for phrase in FREE_CLAIMS:
         at = norm.find(phrase)
-        if at != -1 and _negated(norm, at):
+        if at == -1 or _negated(norm, at):
             continue
-        if phrase in norm and phrase not in declared_norm:
-            errors.append(
-                f"«{phrase}» وعد مجاني — لازم يكون مكتوباً في سياسة المتجر حرفياً، "
-                f"وإلا الصفحة بتوعد بحاجة المتجر مش قالها"
-            )
-    sentences = re.split(r"[.!؟\n•\-–]", blob if isinstance(blob, str) else " ".join(map(str, blob)))
-    for topic in ("الاسترجاع", "الضمان"):
-        if topic not in declared:
+        if phrase in declared_norm:
             continue
-        declared_days = {int(n) for n in re.findall(r"\d+", str(declared[topic]))}
-        if not declared_days:
+        if _fact_covers(phrase, facts):
             continue
-        for sent in sentences:
-            if not re.search(r"استرجاع|إرجاع|استبدال|ضمان", sent):
-                continue
-            # only the window that follows the return or warranty word counts: a
-            # shipping window in the same sentence ("الشحن من 2 إلى 4 أيام") is not
-            # a return period
-            near = set()
-            for hit in re.finditer(r"استرجاع|إرجاع|استبدال|ضمان", sent):
-                tail = sent[hit.end():hit.end() + 22]
-                near |= _durations(re.split(r"[،.؛!؟]", tail)[0])
-            for n in sorted(near):
-                if n not in declared_days:
-                    errors.append(
-                        f"مدة «{topic}» في الصفحة ({n} يوم) مش زي المعلن في policies "
-                        f"({'، '.join(str(d) for d in sorted(declared_days))} يوم)"
-                    )
+        errors.append(
+            f"«{phrase}» وعد مجاني — لازم يكون مكتوباً في سياسة المتجر، "
+            f"أو free_shipping_over في policy_facts لو الشحن مجاني فوق مبلغ"
+        )
     for m in AUTH_RE.finditer(norm):
         if _negated(norm, m.start()) or "أصال" in declared_norm or "أصل" in declared_norm:
             continue
@@ -633,21 +900,13 @@ def check_policies(data):
             f"(المصدر والفاتورة) أو احذف الرقم"
         )
         break
-    for m in FAST_RE.finditer(norm):
-        if _negated(norm, m.start()):
-            continue
-        if m.group(0).split()[-1] in declared_norm:
-            continue
-        errors.append(
-            f"وعد بوقت توصيل «{m.group(0).strip()}» — مش معلن في سياسة الشحن. "
-            f"اكتب المدة الحقيقية من ملف المتجر أو احذف الوعد"
-        )
-        break
     for m in FREE_RE.finditer(norm):
         if _negated(norm, m.start()):
             continue
         phrase = m.group(0).strip()
         if phrase and phrase in declared_norm:
+            continue
+        if _fact_covers(phrase, facts):
             continue
         errors.append(
             f"وعد مجاني أو «على حساب المتجر»: «{phrase}» — مش معلن حرفياً في policies. "
@@ -736,9 +995,9 @@ def check_markers(data):
 
 def _price_line(data):
     """A number with no currency is not a price the buyer can act on."""
-    price = text(data.get("price"))
-    note = text(data.get("price_note"))
-    currency = text(data.get("currency"))
+    price = as_text(data.get("price"))
+    note = as_text(data.get("price_note"))
+    currency = as_text(data.get("currency"))
     if price and currency and currency not in price and _money(price) is not None:
         price = f"{price} {currency}"
     return " ".join(x for x in (price, note) if x)
