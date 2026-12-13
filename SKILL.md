@@ -66,14 +66,30 @@ limits there are the platform's, not yours.
 
 ### What the checker blocks, and what it lets through
 
-- A promise of free shipping or "on us", a warranty length, a free return, or a 100% authenticity
-  claim: an error unless the same words are declared in the product's `policies`.
+- A promise of free shipping or "on us", a warranty length or a free return: an error unless the
+  same words are declared in the product's `policies`. A "100% أصلي" authenticity claim is an error
+  unless `policies` carries an `الأصالة` line saying where the goods come from and that the invoice
+  ships with the order.
 - Medical claims and superiority claims: matched on word stems, so «يعالج», «الشفاء», «معالجة» and
   «الأفضل بالسوق» are caught even though they are not on the exact phrase list. A negated claim
   («لا يعالج») or a question the page answers («هل يعالج؟») is not blocked.
 - A return or warranty window that disagrees with the declared policy number: an error.
+- A discount, a percentage off, a countdown ("لفترة محدودة", "الكمية محدودة") or "آخر ٣ قطع" with no
+  declared `offer` (original price, now price, end date): an error. The store owner states the offer
+  or the copy does not carry it.
+- A policy key declared with an empty value: an error, because the page would promise nothing while
+  the sheet shows the field as filled.
+- The SEO title, meta description, alt text and keywords are checked as copy too: a warranty promise
+  or a claim that only appears in the meta description is still blocked.
+- Arabic is normalised before matching: tatweel, diacritics and Arabic-Indic digits are folded, so
+  «خــصم» and «٧٠٪» are read as «خصم 70%».
 - Control and zero-width characters (bidi marks, ZWJ, BOM) are stripped before output, because they
   break Arabic rendering in a store editor.
+- What it does not catch: a claim worded with words outside the list (a comparison with a named
+  brand, an implied cure, a "the doctor recommended it" line) can pass. The list is a floor, not a
+  ceiling, and the writer still reads every claim against the store profile. `copy_ads.md`,
+  `copy_whatsapp.md` and the season plan are text deliverables with no automated checker: they are
+  reviewed by eye only.
 - A text cell that a spreadsheet would read as a formula (a leading `=`, `+` or `@`, or a `-` that
   is not a plain number, even after leading spaces or invisible characters): the CSV export is
   refused and no CSV is written at all, not even a draft. Fix the cell and rerun. Legitimate numeric
@@ -144,8 +160,8 @@ That produces:
   This is a data sheet, not the platform template. Salla and Zid both import only their own downloaded
   template (Salla: المنتجات > الاستيراد والتصدير > حمّل نموذج الاستيراد; Zid: المنتجات > كل المنتجات >
   استيراد المنتجات > تحميل). Paste these columns into that template and do not delete any of its columns.
-  templates use. **Open the platform's current import template and map the columns before
-  uploading.** Never tell the owner the file is ready to upload without that mapping.
+  **Open the platform's current import template and map the columns before uploading.** Never tell
+  the owner the file is ready to upload without that mapping.
 - `listings.md` — the review document: character counts per field, the facts each page used, and
   what is still missing. This is what the owner reads before publishing.
 - `preview.html` — the catalogue as a shopper would see it, right to left. Open it before you

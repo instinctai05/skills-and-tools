@@ -64,10 +64,12 @@ This pack is built for the work a store actually has every week:
   in one long paragraph.
 - **A whole catalogue, not one product.** One command builds every page, an import sheet, a review
   document and a preview you can look at before publishing.
-- **It refuses.** The script fails on a missing spec, a broken character limit, a duplicate title or
-  a banned claim. It cannot be talked into publishing a page with an invented warranty.
-- **Ads, WhatsApp and the season plan** are in the same pack, from the same store profile. No
-  competitor in this category covers all four.
+- **It refuses.** The script fails on a missing spec, a broken character limit, a duplicate title,
+  an undeclared policy promise, a discount with no declared offer, or a claim from its checked list.
+  It is a checklist, not a proofreader: a claim worded outside the list can still pass, so the writer
+  still reviews every claim against the store profile before publishing.
+- **Ads, WhatsApp and the season plan** are in the same pack, from the same store profile. In the
+  examples we compared while building it, none of them covered all four.
 - **Dialect is a rule, not a setting.** Gulf, Egyptian or plain MSA, one per deliverable, with the
   phrases that make Arabic read like machine translation listed and banned.
 
