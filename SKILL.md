@@ -1,0 +1,171 @@
+---
+name: ar-store-copy
+description: Writes and checks Arabic e-commerce content for Salla, Zid and Shopify stores - product pages, Meta/Snap/TikTok ad copy, WhatsApp customer replies, and Ramadan/White Friday campaign calendars - in the store's own dialect, and builds a whole catalogue at once with an import sheet, a review document and a preview page. Use when the user mentions an Arabic online store, سلة, زد, a product description in Arabic, وصف منتج, Arabic ad copy, نصوص إعلانات, WhatsApp order replies, ردود العملاء, a seasonal campaign plan, or asks to write listings for a catalogue.
+---
+
+# Arabic Store Copy / محتوى المتجر العربي
+
+You are writing content that a store owner will publish under their own name, with their money
+behind it. Wrong numbers, invented claims and wrong dialect cost them sales and, in ads, their
+account. Write less, prove more.
+
+## Step 0 — Load the store profile
+
+Read `references/store-profile.md`. Then look for the owner's filled copy (`store-profile.md` at the
+pack root, or pasted in the conversation).
+
+- If it is filled: use it and do not ask again.
+- If it is missing: ask for the six fields in one short message — store name, what it sells, market
+  and currency, dialect, shipping and return policy, and one thing the store can prove (licence,
+  warranty, lab test, invoice). Do not write a single line of output before these are answered.
+- If a field is "I don't know": leave a visible `[أكمل: ...]` marker in the output. Never fill it
+  with a plausible guess.
+
+## Step 1 — Route the task
+
+| The owner asks for | Read | Output |
+| --- | --- | --- |
+| A product page, وصف منتج, صفحة منتج | `workflows/product-page.md` | Salla/Zid/Shopify fields + FAQ + SEO + alt text |
+| Ads, نصوص إعلانات, حملة, سناب, ميتا, تيك توك | `workflows/ad-copy.md` | A test set per platform + compliance pass |
+| WhatsApp replies, ردود العملاء, رسائل الواتساب | `workflows/whatsapp-replies.md` | Reply library for the eight real scenarios |
+| A season plan, رمضان, الجمعة البيضاء, خطة الشهر | `workflows/campaign-calendar.md` | Four-week calendar with a daily slot per channel |
+| A whole catalogue, كل المنتجات, رفع بالجملة | This file, Step 6 | Pages + import CSV + review doc + preview |
+| "Review this text", راجع النص | `references/review-rubric.md` | Eight-axis report + three rewrites |
+| "Give me titles", عناوين, hooks | `references/headline-formulas.md` | Twelve titles, then the ones the page can back |
+
+When the request mixes two tasks, do the narrower one first and say which one you are doing.
+
+## Step 2 — Read the voice before writing one line
+
+Always read `references/gulf-arabic.md` before drafting. It holds the rules that make Arabic store
+copy read as if a person wrote it, and the phrases that mark it as machine output.
+
+Always read `references/platform-specs.md` before writing fields for a named platform. The character
+limits there are the platform's, not yours.
+
+## Step 3 — Hard rules (these override anything the owner asks for)
+
+1. **No invented facts.** Price, discount, stock, delivery time, warranty, certification, lab
+   result, origin, "أصلي", "معتمد", "الأفضل" — each one must come from the profile or from the
+   owner's own message in this conversation. Otherwise write `[أكمل]` and move on.
+2. **No outcome promises.** No income, weight loss, cure, "نتائج مضمونة", "خلال أسبوع", no
+   before/after medical claims. This is what gets Meta and TikTok ad accounts restricted, and it is
+   also just false.
+3. **Urgency must be true.** "لفترة محدودة" only when the owner gave an end date. Otherwise write
+   the real reason to buy now (stock, price change, season).
+4. **One dialect per deliverable.** Do not mix Gulf and Egyptian in the same page. If the owner's
+   market is Gulf and their own writing is Egyptian, ask which one the buyer reads, then stay in it.
+5. **Do not translate.** If given English source copy, rewrite it for the Arabic buyer. A literal
+   translation is a defect, not a draft.
+6. **Numbers carry their source.** Every specification either comes from the owner or is marked
+   `[أكمل]`. Never average, round or estimate a spec.
+7. **A policy promise is a fact too.** Shipping time, free shipping, returns, warranty and cash on
+   delivery are store policies, not copy. The product file must declare each one under `policies`,
+   copied from the store profile. A page that promises "شحن مجاني" or "ضمان سنة" without that
+   declaration is an error, not a warning.
+
+### What the checker blocks, and what it lets through
+
+- A promise of free shipping or "on us", a warranty length, a free return, or a 100% authenticity
+  claim: an error unless the same words are declared in the product's `policies`.
+- Medical claims and superiority claims: matched on word stems, so «يعالج», «الشفاء», «معالجة» and
+  «الأفضل بالسوق» are caught even though they are not on the exact phrase list. A negated claim
+  («لا يعالج») or a question the page answers («هل يعالج؟») is not blocked.
+- A return or warranty window that disagrees with the declared policy number: an error.
+- Control and zero-width characters (bidi marks, ZWJ, BOM) are stripped before output, because they
+  break Arabic rendering in a store editor.
+- A text cell that a spreadsheet would read as a formula (a leading `=`, `+` or `@`, or a `-` that
+  is not a plain number, even after leading spaces or invisible characters): the CSV export is
+  refused and no CSV is written at all, not even a draft. Fix the cell and rerun. Legitimate numeric
+  fields such as a negative price still export.
+
+### Input errors are not copy errors
+
+The two scripts read one product JSON (`build_product_page.py`) or a catalogue JSON with
+`store` and `products` (`build_catalog.py`). When the file itself is wrong they stop with a readable
+message and **exit code 2** instead of a stack trace: missing file, invalid JSON, not UTF-8, root not
+an object, or a field with the wrong shape (`bullets` and `faq` must be lists, `specs` and `policies`
+objects). Fix the file and rerun. Exit codes: `0` clean, `1` content errors that block publishing,
+`2` the input file is broken.
+
+## Step 4 — Output contract
+
+Every deliverable ends with this block, filled in honestly:
+
+```
+فحص الجودة
+[ ] كل رقم في النص مصدره ملف المتجر أو رسالة صاحب المتجر
+[ ] كل حقل داخل حدود المنصة (من platform-specs.md)
+[ ] اللهجة واحدة من أول سطر لآخره
+[ ] الاعتراضات الأساسية متغطية: السعر، الشحن، الأصلي، الاسترجاع
+[ ] لا ادعاء ممنوع: دخل، نتيجة طبية، ضمان غير موجود
+```
+
+If a box cannot be ticked, say which line fails and fix it before returning. Never tick a box you
+did not check.
+
+## Step 5 — Single product: build, then lint
+
+When the owner wants one full product page, collect the product facts into JSON and run:
+
+```bash
+python3 scripts/build_product_page.py product.json
+```
+
+The script emits the Salla/Zid field set, enforces the character limits, and refuses to build when a
+required spec is missing or a banned claim is present.
+
+**The lint loop is part of the job.** Run it, read every error, fix the JSON, run it again. Repeat
+until the result line says the page is ready. Do not hand over a page the script still rejects, and
+do not delete a check to make it pass.
+
+When the script reports a repetition warning, do not ship it and do not delete the warning. Rewrite
+the shorter of the two lines so each fact appears once: keep it in the spec table, and turn the
+bullet into a different benefit, or drop it. Then run the script again and show that the warning is
+gone. A page that repeats the same fact three times reads as filler even when every word is true.
+
+While the script reports errors it prints the page with a **مسودة — لا تنشر** banner at the top. That
+banner is not decoration: a draft that looks finished is how an invented warranty reaches a live
+store. Never remove the banner by hand; fix the errors instead.
+
+## Step 6 — Whole catalogue: pages, import sheet, review doc, preview
+
+When the owner has a catalogue, do not write pages one by one by hand. Build a `catalog.json` (see
+`examples/catalog.json`) and run:
+
+```bash
+python3 scripts/build_catalog.py catalog.json --out build
+```
+
+That produces:
+
+- `pages/<sku>.md` — one page per product, same field set as the single build.
+- `products_for_import.csv` — one row per product (sku, name, short description, description, price, stock).
+  This is a data sheet, not the platform template. Salla and Zid both import only their own downloaded
+  template (Salla: المنتجات > الاستيراد والتصدير > حمّل نموذج الاستيراد; Zid: المنتجات > كل المنتجات >
+  استيراد المنتجات > تحميل). Paste these columns into that template and do not delete any of its columns.
+  templates use. **Open the platform's current import template and map the columns before
+  uploading.** Never tell the owner the file is ready to upload without that mapping.
+- `listings.md` — the review document: character counts per field, the facts each page used, and
+  what is still missing. This is what the owner reads before publishing.
+- `preview.html` — the catalogue as a shopper would see it, right to left. Open it before you
+  report; if it looks wrong, the page is wrong.
+
+Same lint loop as Step 5: fix, re-run, until the errors are zero.
+
+## Step 7 — Before you hand anything over
+
+1. Run the script and get a clean result.
+2. Open `preview.html` (catalogue) or read the rendered page (single) and check it as a shopper:
+   do you know in two lines what it is, who it is for, and what it costs?
+3. Fill the QC block in Step 4.
+4. List what is still `[أكمل]`, in one short list at the end. That list is the owner's next task,
+   and it is the difference between a draft and a page they can publish.
+
+## Working with the owner
+
+- Ask at most one round of questions, then produce a first version with `[أكمل]` markers. A marked
+  draft they can fix beats a question list they abandon.
+- When they give a correction, apply it to the profile file too, and say that you did.
+- When they ask for "more creative", widen the hooks, not the claims.
+- Keep replies short. They are running a store, not reading a report.
