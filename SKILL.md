@@ -66,30 +66,42 @@ limits there are the platform's, not yours.
 
 ### What the checker blocks, and what it lets through
 
+Two bands, and the difference matters. An **error** stops the page (exit 1). A **warning** is printed
+for the owner to read and does not stop anything, because the same word can be a claim in one
+sentence and ordinary copy in the next.
+
 - A promise of free shipping or "on us", a warranty length or a free return: an error unless the
   same words are declared in the product's `policies`. A "100% أصلي" authenticity claim is an error
   unless `policies` carries an `الأصالة` line saying where the goods come from and that the invoice
-  ships with the order.
+  ships with the order. A delivery speed faster than a day ("خلال يوم واحد", "نفس اليوم") is a
+  shipping policy too: an error unless the declared shipping says the same.
+- A discount, a percentage off, a countdown ("لفترة محدودة", "الكمية محدودة") or "آخر ٣ قطع" with no
+  declared `offer`: an error. The `offer` is checked field by field, not just for existing: a
+  missing original price, missing now price, missing end date or an unreadable date is an error, and
+  when the copy states a percentage it has to agree with the two prices.
 - Medical claims and superiority claims: matched on word stems, so «يعالج», «الشفاء», «معالجة» and
   «الأفضل بالسوق» are caught even though they are not on the exact phrase list. A negated claim
   («لا يعالج») or a question the page answers («هل يعالج؟») is not blocked.
 - A return or warranty window that disagrees with the declared policy number: an error.
-- A discount, a percentage off, a countdown ("لفترة محدودة", "الكمية محدودة") or "آخر ٣ قطع" with no
-  declared `offer` (original price, now price, end date): an error. The store owner states the offer
-  or the copy does not carry it.
 - A policy key declared with an empty value: an error, because the page would promise nothing while
   the sheet shows the field as filled.
+- Strong words that are a claim only in context: «يقضي على», «يزيل», «نهائياً», «قبل وبعد». With a
+  health condition in the same sentence ("يقضي على حب الشباب") they are an error. With anything else
+  ("يقضي على ريحة العرق", "خالي من الكحول نهائياً", "للتلميع قبل وبعد الاستخدام") they are a
+  warning, so honest copy is not rewritten to satisfy a word list.
+- A superlative, a customer count or a "confirmed result" («الأول في السعودية», «أكثر من 5000 عميل»,
+  «نتيجة أكيدة»): a warning that the owner has to back with something.
 - The SEO title, meta description, alt text and keywords are checked as copy too: a warranty promise
   or a claim that only appears in the meta description is still blocked.
-- Arabic is normalised before matching: tatweel, diacritics and Arabic-Indic digits are folded, so
-  «خــصم» and «٧٠٪» are read as «خصم 70%».
+- Arabic is normalised before matching: tatweel, diacritics, Arabic-Indic digits and the Arabic
+  percent sign are folded, so «خــصم ٧٠٪» and «٧٠٪ خصم» are both read as «خصم 70%».
 - Control and zero-width characters (bidi marks, ZWJ, BOM) are stripped before output, because they
   break Arabic rendering in a store editor.
 - What it does not catch: a claim worded with words outside the list (a comparison with a named
-  brand, an implied cure, a "the doctor recommended it" line) can pass. The list is a floor, not a
-  ceiling, and the writer still reads every claim against the store profile. `copy_ads.md`,
-  `copy_whatsapp.md` and the season plan are text deliverables with no automated checker: they are
-  reviewed by eye only.
+  brand, an implied cure, a "the doctor recommended it" line) can pass, and a warning band only
+  works if the owner reads it. The list is a floor, not a ceiling, and the writer still reads every
+  claim against the store profile. `workflows/ad-copy.md`, `workflows/whatsapp-replies.md` and the
+  season plan are text deliverables with no automated checker: they are reviewed by eye only.
 - A text cell that a spreadsheet would read as a formula (a leading `=`, `+` or `@`, or a `-` that
   is not a plain number, even after leading spaces or invisible characters): the CSV export is
   refused and no CSV is written at all, not even a draft. Fix the cell and rerun. Legitimate numeric

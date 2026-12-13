@@ -56,4 +56,17 @@ the start of the conversation.
 python3 scripts/build_product_page.py examples/perfume-product.json
 ```
 
-Exit code 1 means: do not publish. Fix the listed errors and run again.
+Exit code 1 means: do not publish. Fix the listed errors and run again. Exit code 2 means the JSON
+file itself is wrong (missing, not JSON, wrong field types) and the script says which field.
+
+## Tests
+
+The pack checks itself. From the pack root:
+
+```bash
+python3 tests/test_pack.py
+```
+
+48 cases, standard library only, no network. `48/48 cases passed` and exit 0 means the claim bands,
+the offer fields, the CSV export, the examples and the damaged-input handling still behave as
+documented. Run it after any edit to a script.
