@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Regression tests for the store copy engine.
+
+Run from the pack root:
+
+    python3 tests/test_pack.py
+
+Every case is a claim this pack makes about itself. The suite is deliberately
+plain: no packages, no network, no fixtures outside this file. Exit code 1 means
+the pack no longer behaves the way its documentation says it does.
+
+Two bands are tested separately, because they mean different things:
+
+    error    stops publication (exit code 1)
+    warning  the owner reads it and decides (exit code 0)
+"""
+import copy
+import csv
+import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PAGE = os.path.join(ROOT, "scripts", "build_product_page.py")
+CATALOG = os.path.join(ROOT, "scripts", "build_catalog.py")
+BASE = json.load(open(os.path.join(ROOT, "examples", "perfume-product.json"), encoding="utf-8"))
+CAT = json.load(open(os.path.join(ROOT, "examples", "catalog.json"), encoding="utf-8"))
+
+WORK = tempfile.mkdtemp(prefix="store-copy-tests-")
+results = []
+
+
+def case(name, ok, detail=""):
+    results.append((name, bool(ok), detail))
+
+
+def write(data, name):
+    path = os.path.join(WORK, name + ".json")
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, ensure_ascii=False)
+    return path
+
+
+def run(args):
+    done = subprocess.run([sys.executable] + args, capture_output=True, text=True)
+    return done.returncode, done.stdout, done.stderr
+
+
+def page(data, name, bullet=None):
+    """Run the single-product checker, optionally replacing the bullets."""
+    product = copy.deepcopy(data)
+    if bullet is not None:
+        product["bullets"] = [bullet]
+    return run([PAGE, "--check", write(product, name)])
+
+
+def expect(name, bullet, want):
+    """want: 'error', 'warning' or 'clean'."""
+    code, _, err = page(BASE, name, bullet)
+    errors = [line for line in err.splitlines() if line.startswith("خطأ")]
+    warnings = [line for line in err.splitlines() if line.startswith("تنبيه")]
+    if want == "error":
+        ok = code == 1 and bool(errors)
+    elif want == "warning":
+        ok = code == 0 and bool(warnings)
+    else:
+        ok = code == 0 and not errors and not warnings
+    case("%-8s %s" % (want, bullet[:44]), ok, (code, errors[:1], warnings[:1]))
+
+
+# 1. the shipped examples build clean, with nothing to review
+code, out, err = run([PAGE, "--check", os.path.join(ROOT, "examples", "perfume-product.json")])
+case("example product is clean", code == 0 and "تنبيه" not in err.replace("التنبيهات", ""), err[-80:])
+code, out, err = run([CATALOG, os.path.join(ROOT, "examples", "catalog.json"),
+                      "--out", os.path.join(WORK, "example-catalog")])
+case("example catalogue is clean", code == 0 and "تنبيهات: 0" in out, out[-90:])
+
+# 2. claims that must stop a page
+for index, phrase in enumerate([
+    "يعالج الصداع", "الشفاء من الأمراض", "نتائج مضمونة", "الأفضل بالسوق",
+    "رقم واحد في السوق", "شحن مجاني لكل الطلبات", "ببلاش", "التوصيل على حسابنا",
+    "حب الشباب", "تخسيس", "ما في مثله",
+]):
+    expect("claim-%02d" % index, phrase, "error")
+
+# 3. strong words with an ordinary meaning are a warning, not a block
+for index, phrase in enumerate([
+    "يقضي على ريحة العرق", "خالي من الكحول نهائياً", "للتلميع قبل وبعد الاستخدام",
+]):
+    expect("soft-%02d" % index, phrase, "warning")
+
+# 4. the same words on a health condition stay an error
+for index, phrase in enumerate([
+    "يقضي على حب الشباب", "يخلص من التجاعيد نهائياً", "نتائج قبل وبعد واضحة",
+]):
+    expect("health-%02d" % index, phrase, "error")
+
+# 5. claims that used to pass and must not
+for index, phrase in enumerate([
+    "التوصيل خلال يوم واحد", "ضمان خمس سنوات", "أصلي مئة بالمئة", "يزيل التجاعيد",
+]):
+    expect("caught-%02d" % index, phrase, "error")
+
+# 6. superlatives and customer counts are warnings: the owner has to back them
+for index, phrase in enumerate([
+    "نتيجة أكيدة", "ربحك مؤكد", "الأول في السعودية", "أكثر من 5000 عميل",
+]):
+    expect("proof-%02d" % index, phrase, "warning")
+
+# 7. an offer has to carry its three fields, and its numbers have to agree
+discount = {"bullets": ["خصم 70% لفترة محدودة"]}
+offers = {
+    "offer-missing": (None, 1),
+    "offer-one-key": ({"x": ""}, 1),
+    "offer-no-now": ({"original_price": "249"}, 1),
+    "offer-no-original": ({"now_price": "199", "ends": "2026-12-31"}, 1),
+    "offer-bad-date": ({"original_price": "249", "now_price": "199", "ends": "قريب"}, 1),
+    "offer-complete": ({"original_price": "249", "now_price": "75", "ends": "2026-12-31"}, 0),
+    "offer-date-dmy": ({"original_price": "249", "now_price": "75", "ends": "31/12/2026"}, 0),
+    "offer-price-mismatch": ({"original_price": "249", "now_price": "100", "ends": "2026-12-31"}, 1),
+}
+for name, (offer, want) in offers.items():
+    product = copy.deepcopy(BASE)
+    product.update(discount)
+    if offer is not None:
+        product["offer"] = offer
+    code, _, err = run([PAGE, "--check", write(product, name)])
+    case("%-22s rc=%d" % (name, want), code == want, err.strip().splitlines()[-1][:80] if err else "")
+
+# 8. the Arabic percent sign reads like the Latin one, in both orders
+for index, phrase in enumerate(["خصم ٧٠٪", "٧٠٪ خصم", "70% خصم"]):
+    expect("percent-%02d" % index, phrase, "error")
+
+# 9. a malformed keyword is a readable input error, never a traceback
+product = copy.deepcopy(BASE)
+product["seo"]["keywords"] = ["عطر عود", 123]
+code, _, err = run([PAGE, "--check", write(product, "kw-number")])
+case("keywords with a number", code == 2 and "Traceback" not in err and "كلمة البحث" in err,
+     err.strip().splitlines()[-1][:90] if err else "")
+product = copy.deepcopy(BASE)
+product["seo"]["keywords"] = "عطر عود"
+code, _, err = run([PAGE, "--check", write(product, "kw-string")])
+case("keywords as one string", code == 2 and "Traceback" not in err, "")
+
+# 10. the CSV is safe to open and clean to paste
+def catalog_with(mutate, name, out):
+    data = copy.deepcopy(CAT)
+    mutate(data)
+    return run([CATALOG, write(data, name), "--out", out])
+
+
+def formula(data):
+    data["products"][0]["name"] = "=1+1"
+
+
+out = os.path.join(WORK, "csv-formula")
+code, stdout, err = catalog_with(formula, "csv-formula", out)
+case("csv refuses a formula cell", code == 1 and not os.path.exists(
+    os.path.join(out, "products_for_import.csv")), "")
+
+out = os.path.join(WORK, "csv-clean")
+code, stdout, err = catalog_with(lambda data: None, "csv-clean", out)
+rows = list(csv.DictReader(open(os.path.join(out, "products_for_import.csv"), encoding="utf-8")))
+dirty = [(key, value[:30]) for row in rows for key, value in row.items()
+         if value and ("<br>" in value or "**" in value or "#" in value or "|" in value)]
+case("csv description has no markdown", not dirty, dirty[:2])
+case("csv keeps one row per product", len(rows) == len(CAT["products"]), len(rows))
+case("csv price column is a number", all(row["price"].strip().isdigit() for row in rows), "")
+
+# 11. a failed build never leaves yesterday's export behind
+out = os.path.join(WORK, "csv-stale")
+catalog_with(lambda data: None, "stale-ok", out)
+fresh = os.path.exists(os.path.join(out, "products_for_import.csv"))
+catalog_with(formula, "stale-bad", out)
+left = os.path.exists(os.path.join(out, "products_for_import.csv"))
+case("stale csv is removed", fresh and not left, (fresh, left))
+
+# 12. the same input builds the same bytes
+first = run([CATALOG, os.path.join(ROOT, "examples", "catalog.json"), "--out", os.path.join(WORK, "det1")])
+second = run([CATALOG, os.path.join(ROOT, "examples", "catalog.json"), "--out", os.path.join(WORK, "det2")])
+same = True
+for name in ("products_for_import.csv", "listings.md", "preview.html"):
+    a = open(os.path.join(WORK, "det1", name), "rb").read()
+    b = open(os.path.join(WORK, "det2", name), "rb").read()
+    same = same and a == b
+case("builds are deterministic", same, "")
+
+# 13. the price reaches the page with its currency
+code, out, err = run([PAGE, os.path.join(ROOT, "examples", "perfume-product.json")])
+case("price carries a currency", "**السعر:**" in out and "ر.س" in out, "")
+
+# 14. random damage never crashes the script
+random.seed(11)
+values = [None, 0, "", [], {}, ["x"], {"a": 1}, True, 1.5, "نص طويل " * 40, 7]
+bad = []
+for index in range(60):
+    product = copy.deepcopy(BASE)
+    key = random.choice(list(product.keys()))
+    product[key] = random.choice(values)
+    code, _, err = run([PAGE, "--check", write(product, "fuzz-%02d" % index)])
+    if code not in (0, 1, 2) or "Traceback" in err:
+        bad.append((index, key, code))
+case("fuzz: 60 damaged files, no crash", not bad, bad[:3])
+
+# report
+failed = [name for name, ok, _ in results if not ok]
+for name, ok, detail in results:
+    if not ok:
+        print("FAIL %s :: %s" % (name, detail))
+print("%d/%d cases passed" % (len(results) - len(failed), len(results)))
+if failed:
+    print("failing cases: " + ", ".join(failed))
+shutil.rmtree(WORK, ignore_errors=True)
+sys.exit(1 if failed else 0)
