@@ -67,6 +67,6 @@ The pack checks itself. From the pack root:
 python3 tests/test_pack.py
 ```
 
-48 cases, standard library only, no network. `48/48 cases passed` and exit 0 means the claim bands,
-the offer fields, the CSV export, the examples and the damaged-input handling still behave as
-documented. Run it after any edit to a script.
+Standard library only, no network. `N/N cases passed` and exit 0 means the claim bands, the offer
+rules, the CSV export, the examples and the damaged-input handling still behave as documented. Run it
+after any edit to a script.

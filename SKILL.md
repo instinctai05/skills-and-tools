@@ -76,9 +76,17 @@ sentence and ordinary copy in the next.
   ships with the order. A delivery speed faster than a day ("خلال يوم واحد", "نفس اليوم") is a
   shipping policy too: an error unless the declared shipping says the same.
 - A discount, a percentage off, a countdown ("لفترة محدودة", "الكمية محدودة") or "آخر ٣ قطع" with no
-  declared `offer`: an error. The `offer` is checked field by field, not just for existing: a
-  missing original price, missing now price, missing end date or an unreadable date is an error, and
-  when the copy states a percentage it has to agree with the two prices.
+  declared `offer`: an error. The `offer` is checked field by field, not just for existing:
+
+  ```json
+  "offer": {"original_price": "249", "now_price": "199", "ends": "2026-12-31"}
+  ```
+
+  A missing field or an unreadable date is an error. So is an offer that has already ended (the end
+  date counts as valid on the day itself), a `now_price` that is not below `original_price`, and a
+  `now_price` that differs from the product's own `price`. That last one is the quiet one: the page
+  advertises a discount and the buyer pays full price. When the copy states a percentage, it has to
+  agree with the two prices.
 - Medical claims and superiority claims: matched on word stems, so «يعالج», «الشفاء», «معالجة» and
   «الأفضل بالسوق» are caught even though they are not on the exact phrase list. A negated claim
   («لا يعالج») or a question the page answers («هل يعالج؟») is not blocked.

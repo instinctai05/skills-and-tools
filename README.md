@@ -47,7 +47,7 @@ the claims limited to what the store can prove.
 | `references/review-rubric.md` | The eight-axis review: audience, idea, promise, proof, headline, structure, CTA, ethics, with a severity ladder and an edit rule. |
 | `scripts/build_product_page.py` | Takes a product JSON and outputs the Salla/Zid-ready fields, refusing to emit a page with missing specs, broken limits, or banned claims. |
 | `scripts/build_catalog.py` | Builds a whole catalogue in one run: a page per product, a CSV data sheet to paste into the Salla or Zid import template, a review document with character counts and missing facts, and a right-to-left preview page. |
-| `tests/test_pack.py` | The pack's own regression suite: 48 cases over the claim bands, the offer fields, the CSV export, the examples and 60 damaged input files. No packages, no network. |
+| `tests/test_pack.py` | The pack's own regression suite: the claim bands, the offer rules, the CSV export, the examples and 60 damaged input files. No packages, no network. |
 | `INSTALL.md` | How to load it in Claude Code, on claude.ai, and what breaks on the API. |
 | `LICENSE.md` | Plain-language terms: use it in your store and in client work, do not resell the pack itself. |
 
@@ -144,9 +144,9 @@ open build/preview.html
 python3 tests/test_pack.py
 ```
 
-It prints `48/48 cases passed` and exits 0 when the pack still behaves as documented. A failure
-names the case, so you know whether it is the claim bands, the offer fields, the CSV export or the
-examples that changed.
+It prints `N/N cases passed` and exits 0 when the pack still behaves as documented. A failure names
+the case, so you know whether it is the claim bands, the offer rules, the CSV export or the examples
+that changed.
 
 ---
 
