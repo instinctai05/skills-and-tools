@@ -17,7 +17,7 @@ import argparse
 import json
 import re
 import sys
-from datetime import datetime
+from datetime import date, datetime
 
 # --- limits (practical editor limits, see references/platform-specs.md) ---
 LIMITS = {
@@ -365,19 +365,26 @@ def _money(value):
         return None
 
 
-def _is_date(value):
+def _parse_date(value):
+    """One date helper: a real calendar date, or None."""
     text_value = str(value or "").strip()[:10]
     for fmt in DATE_FORMATS:
         try:
-            datetime.strptime(text_value, fmt)
-            return True
+            return datetime.strptime(text_value, fmt).date()
         except ValueError:
             continue
-    return False
+    return None
 
 
-def _offer_problems(offer):
-    """SKILL.md promises three fields for an offer. The check holds that promise."""
+def _offer_problems(offer, shown_price=None):
+    """An offer is a promise with numbers in it, so every number is checked.
+
+    Five things have to hold, and each one is a way a buyer gets misled: the
+    three fields exist, the dates are real, the offer has not expired, the sale
+    price is below the original, and the sale price is the price the page
+    actually shows. The last two are the ones a copywriter never notices: the
+    page says "خصم 70%" and the customer pays full price.
+    """
     problems = []
     for key in OFFER_FIELDS:
         value = offer.get(key)
@@ -387,8 +394,25 @@ def _offer_problems(offer):
         value = offer.get(key)
         if value is not None and str(value).strip() and _money(value) is None:
             problems.append(f"«{key}» مش رقم")
-    if offer.get("ends") and not _is_date(offer.get("ends")):
-        problems.append("تاريخ النهاية مش تاريخ مقروء (2026-12-31)")
+    ends = offer.get("ends")
+    if ends:
+        parsed = _parse_date(ends)
+        if parsed is None:
+            problems.append("تاريخ النهاية مش تاريخ مقروء (2026-12-31)")
+        elif parsed < date.today():
+            problems.append(f"تاريخ نهاية العرض فات ({parsed.isoformat()}) — العرض مش قائم")
+    original = _money(offer.get("original_price"))
+    now = _money(offer.get("now_price"))
+    if original is not None and now is not None:
+        if now >= original:
+            problems.append("«now_price» لازم يكون أقل من «original_price»")
+        elif shown_price is not None:
+            shown = _money(shown_price)
+            if shown is not None and abs(shown - now) > 0.009:
+                problems.append(
+                    f"«now_price» ({now:g}) مش مطابق لسعر المنتج المعروض ({shown:g}) — "
+                    f"العميل هيشوف خصم ويدفع السعر الكامل"
+                )
     return problems
 
 
@@ -435,9 +459,9 @@ def check_claims(data):
         (band if band is not None else errors).append(message)
 
     offer = data.get("offer") if isinstance(data.get("offer"), dict) else {}
-    offer_problems = _offer_problems(offer) if offer else []
+    offer_problems = _offer_problems(offer, data.get("price")) if offer else []
     if offer_problems:
-        add("العرض المعلن ناقص: " + "، ".join(offer_problems) + " — كمّله أو احذف offer")
+        add("مشكلة في العرض المعلن: " + "، ".join(offer_problems) + " — صحّحه أو احذف offer")
 
     for field in _fields(data):
         norm = _norm(field)
