@@ -173,6 +173,75 @@ catalog_offer("cat-offer-not-shown", {"original_price": "249", "now_price": "75"
               bullets=["خصم 70% لفترة محدودة"])
 catalog_offer("cat-offer-inverted", {"original_price": "100", "now_price": "199", "ends": future}, 1)
 
+# 7c. a price is one amount plus a currency, and an offer needs a real price.
+#     The currency dot used to swallow the decimal point: "199.50 ر.س" came out
+#     unreadable, and an unreadable price silently skipped the comparison.
+price_cases = [
+    # name, price, price_note, offer, bullets, expected
+    ("price-decimal-currency", "199.50 ر.س", None,
+     {"original_price": "249.50 ر.س", "now_price": "199.50 ر.س", "ends": future}, pct_copy, 0),
+    ("price-decimal-plain", "199.50", None,
+     {"original_price": "249.50", "now_price": "199.50", "ends": future}, pct_copy, 0),
+    ("price-arabic-decimal", "١٩٩٫٥٠ ر.س", None,
+     {"original_price": "٢٤٩٫٥٠ ر.س", "now_price": "١٩٩٫٥٠ ر.س", "ends": future}, pct_copy, 0),
+    ("price-thousands", "1,299", None,
+     {"original_price": "1,599", "now_price": "1,299", "ends": future},
+     ["خصم 19% لفترة محدودة"], 0),
+    ("price-decimal-mismatch", "199.50", None,
+     {"original_price": "249.50", "now_price": "75.00", "ends": future},
+     ["خصم 70% لفترة محدودة"], 1),
+    # a price that lives only in price_note cannot be checked, so it is refused
+    # with its own message instead of falling through to "not readable"
+    ("price-missing-note-only", None, "199",
+     {"original_price": "249", "now_price": "199", "ends": future}, pct_copy, 1, "مطلوب"),
+    ("price-empty-note-only", "", "199",
+     {"original_price": "249", "now_price": "199", "ends": future}, pct_copy, 1, "مطلوب"),
+    ("price-prose", "حوالي 199", None,
+     {"original_price": "249", "now_price": "199", "ends": future}, pct_copy, 1),
+    ("price-two-amounts", "199 أو 249", None,
+     {"original_price": "249", "now_price": "199", "ends": future}, pct_copy, 1),
+]
+for row in price_cases:
+    name, price, note, offer, bullets, want = row[:6]
+    must = row[6] if len(row) > 6 else None
+    product = copy.deepcopy(BASE)
+    if price is None:
+        product.pop("price", None)
+    else:
+        product["price"] = price
+    if note is not None:
+        product["price_note"] = note
+    product["bullets"] = bullets
+    product["offer"] = offer
+    code, _, err = run([PAGE, "--check", write(product, name)])
+    ok = code == want and (must is None or must in err)
+    case("%-26s rc=%d" % (name, want), ok, err.strip().splitlines()[-1][:80] if err else "")
+
+
+# 7d. and the same price rules on the catalogue path
+def catalog_price(name, price, offer, want, bullets=None):
+    data = copy.deepcopy(CAT)
+    if price is None:
+        data["products"][0].pop("price", None)
+    else:
+        data["products"][0]["price"] = price
+    data["products"][0]["bullets"] = bullets or pct_copy
+    data["products"][0]["offer"] = offer
+    code, out, err = run([CATALOG, write(data, name), "--out", os.path.join(WORK, name)])
+    case("catalog %-16s rc=%d" % (name, want), code == want,
+         (err.strip().splitlines() or [""])[-1][:80])
+
+
+catalog_price("cat-price-decimal", "199.50 ر.س",
+              {"original_price": "249.50 ر.س", "now_price": "199.50 ر.س", "ends": future}, 0)
+catalog_price("cat-price-mismatch", "199.50",
+              {"original_price": "249.50", "now_price": "75.00", "ends": future}, 1,
+              bullets=["خصم 70% لفترة محدودة"])
+catalog_price("cat-price-missing", None,
+              {"original_price": "249", "now_price": "199", "ends": future}, 1)
+catalog_price("cat-price-prose", "حوالي 199",
+              {"original_price": "249", "now_price": "199", "ends": future}, 1)
+
 # 8. the Arabic percent sign reads like the Latin one, in both orders
 for index, phrase in enumerate(["خصم ٧٠٪", "٧٠٪ خصم", "70% خصم"]):
     expect("percent-%02d" % index, phrase, "error")
