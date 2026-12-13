@@ -288,7 +288,7 @@ def main():
             "stock": p.get("stock", ""),
             "seo_title": bidi(text(seo.get("title"))),
             "meta_description": bidi(text(seo.get("meta"))),
-            "keywords": bidi(", ".join(seo.get("keywords") or [])),
+            "keywords": bidi(", ".join(str(w) for w in (seo.get("keywords") or []))),
             "image_alt": bidi(text(seo.get("alt"))),
         })
 

@@ -17,6 +17,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime
 
 # --- limits (practical editor limits, see references/platform-specs.md) ---
 LIMITS = {
@@ -58,14 +59,25 @@ FREE_PATTERNS = [
     r"تكلفة\s*الشحن\s*علينا", r"الشحن\s*مجاناً",
     r"ضمان\s*(?:سنة|سنوات|سنتين|مدى\s*الحياة|كامل|شامل)",
     r"ضمان\s*\d+\s*(?:سنة|سنوات|شهر|شهور|أشهر|يوم|أيام)",
+    r"ضمان\s*(?:سنتين|سنتان|ثلاث|أربع|خمس|ست|سبع|ثمان|تسع|عشر)\s*"
+    r"(?:سنوات|سنة|أشهر|شهور|شهر|أيام|يوم)",
 ]
 
 # a same-hour or same-day delivery promise is a shipping policy, not copy
-FAST_RE = re.compile(r"(?:توصيل|شحن|يوصل|التوصيل)[^،.]{0,14}?(?:نفس\s*اليوم|ساعة|ساعتين)")
+FAST_RE = re.compile(
+    r"(?:توصيل|شحن|يوصل|التوصيل)[^،.]{0,14}?"
+    r"(?:نفس\s*اليوم|ساعة|ساعتين|يوم\s*واحد|يومين|24\s*ساعة|٢٤\s*ساعة)"
+)
+# the same speed written in the store policy is what makes the promise true
+TIME_TOKENS = ("نفس اليوم", "ساعة", "ساعتين", "يوم واحد", "يومين", "24 ساعة")
 
 # an authenticity claim is a content claim, not a free promise: it needs the
 # store to declare where the goods come from
-AUTH_RE = re.compile(r"أصلي\s*(?:100|١٠٠)|(?:100|١٠٠)\s*%\s*أصلي")
+AUTH_RE = re.compile(
+    r"أصلي\s*(?:100|١٠٠)"
+    r"|(?:100|١٠٠)\s*%\s*أصلي"
+    r"|(?:أصلي|أصلية)[^.،]{0,15}(?:مئة|مية|١٠٠)\s*(?:بالمئة|بالميه|في\s*المية|%)"
+)
 FREE_RE = re.compile("|".join(FREE_PATTERNS))
 
 # medical and superiority claims, matched on word stems so a paraphrase
@@ -73,13 +85,39 @@ FREE_RE = re.compile("|".join(FREE_PATTERNS))
 CLAIM_RE = re.compile(
     r"يعالج|عالج|علاج|يشفي|شفاء|الشفاء|مضمون|الأفضل\s+(?:في|بال)|أفضل\s+(?:عطر|منتج|متجر|في|بال)"
     r"|أرخص\s*سعر|أفضل\s*سعر|رقم\s*واحد|حب\s*الشباب|تخسيس|إنقاص\s*الوزن|ينقص\s*وزن"
-    r"|يخفض\s*(?:السكر|الضغط)|السكري|يقضي\s*على|نهائيا|قبل\s*وبعد"
+    r"|يخفض\s*(?:السكر|الضغط)|السكري"
     r"|ما\s*في\s*مثله|ما\s*له\s*مثيل|لا\s*مثيل|بلا\s*منافس"
 )
 # a superiority phrase is a claim, never a negation ("ما في مثله يشفي" is a promise)
 SUPERIORITY = ("ما في مثله", "ما له مثيل", "لا مثيل", "بلا منافس")
 # legitimate uses of a banned stem, where the word is not a health claim
 EXEMPT = ("العلاج الطبيعي", "علاج طبيعي", "العلاج الفيزيائي", "جلسات علاج")
+
+# Words that mean a cure in one sentence and something ordinary in the next:
+# "يقضي على ريحة العرق" is copy, "يقضي على حب الشباب" is a medical claim. The
+# word list cannot tell them apart, so the sentence around it decides: a health
+# condition nearby keeps it an error, anything else is a warning for the owner.
+HEALTH_WORDS = (
+    "حب الشباب", "الصداع", "صداع", "التهاب", "التهابات", "قشرة", "تجاعيد", "ألم",
+    "آلام", "بكتيريا", "فطريات", "جراثيم", "حبوب", "أمراض", "مرض", "أعراض",
+    "السكري", "سكر", "ضغط", "دهون", "وزن", "تساقط", "هالات", "تصبغات", "كلف",
+    "نمش", "إسهال", "إمساك", "قولون", "أنيميا", "كوليسترول", "خصوبة", "بروستاتا",
+)
+CURE_VERB_RE = re.compile(r"يقضي\s*على|القضاء\s*على|تخلص|التخلص|يخلص|يزيل|إزالة|تزيل")
+LASTING_RE = re.compile(r"نهائي(?:ا|اً|ًا)?")
+BEFORE_AFTER_RE = re.compile(r"قبل\s*وبعد")
+EVIDENCE_WORDS = ("صور", "نتائج", "نتيجة", "الفرق", "التحول", "تغيير", "بشكل واضح")
+
+# A superlative, a customer count or a "confirmed result" is a claim the owner
+# has to back with something. It is a warning, not a block: the words are too
+# common to refuse a page over.
+SOFT_RE = re.compile(
+    r"(?:نتيجة|نتائج|ربح|ربحك|دخل)\s*(?:أكيد|أكيدة|مؤكد|مؤكدة)"
+    r"|الأول\s*(?:في|بال|بـ)\s*\S+"
+    r"|الأولى\s*(?:في|بال|بـ)\s*\S+"
+    r"|الأكثر\s*مبيع(?:اً|ا)?"
+    r"|أكثر\s*من\s*\d+\s*(?:عميل|عميلة|مشتري|طلب|تقييم)"
+)
 NEGATIONS = ["لا ", "لا‌", "ليس", "ليست", "غير ", "بدون", "ما ", "مش ", "لم ", "لن ", "دون "]
 LRM = "\u200e"
 RANGE = re.compile(r"(?<!\d)(\d{1,3})\s*[–—-]\s*(\d{1,3})(?!\d)")
@@ -132,7 +170,7 @@ def all_text(data):
         parts.append(text(seo.get("title")))
         parts.append(text(seo.get("meta")))
         parts.append(text(seo.get("alt")))
-        parts.append(" ".join(seo.get("keywords") or []))
+        parts.append(" ".join(str(w) for w in (seo.get("keywords") or [])))
     return " ".join(parts)
 
 
@@ -258,6 +296,16 @@ def validate_shape(data):
         for i, q in enumerate(faq, 1):
             if not isinstance(q, dict):
                 problems.append(f"السؤال {i} لازم يكون كائن فيه q و a")
+    seo = data.get("seo")
+    if isinstance(seo, dict):
+        keywords = seo.get("keywords")
+        if keywords is not None:
+            if not isinstance(keywords, list):
+                problems.append("«seo.keywords» لازم تكون لستة نصوص، زي [\"عطر عود\", \"عود كمبودي\"]")
+            else:
+                for i, word in enumerate(keywords, 1):
+                    if not isinstance(word, str):
+                        problems.append(f"كلمة البحث {i} لازم تكون نص، والموجود {type(word).__name__}")
     return problems
 
 
@@ -302,15 +350,95 @@ def _fields(obj, skip=("policies",)):
     return out
 
 
-def check_claims(data):
-    errors, seen = [], set()
+OFFER_FIELDS = ("original_price", "now_price", "ends")
+DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%d-%m-%Y", "%d/%m/%Y")
 
-    def add(message):
-        if message not in seen:
-            seen.add(message)
-            errors.append(message)
+
+def _money(value):
+    """A price written 199, 199.00, 199 ر.س or 1,299 is still a number."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    digits = re.sub(r"[^\d.]", "", str(value or "").replace(",", ""))
+    try:
+        return float(digits)
+    except ValueError:
+        return None
+
+
+def _is_date(value):
+    text_value = str(value or "").strip()[:10]
+    for fmt in DATE_FORMATS:
+        try:
+            datetime.strptime(text_value, fmt)
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def _offer_problems(offer):
+    """SKILL.md promises three fields for an offer. The check holds that promise."""
+    problems = []
+    for key in OFFER_FIELDS:
+        value = offer.get(key)
+        if value is None or not str(value).strip():
+            problems.append(f"«{key}» ناقص")
+    for key in ("original_price", "now_price"):
+        value = offer.get(key)
+        if value is not None and str(value).strip() and _money(value) is None:
+            problems.append(f"«{key}» مش رقم")
+    if offer.get("ends") and not _is_date(offer.get("ends")):
+        problems.append("تاريخ النهاية مش تاريخ مقروء (2026-12-31)")
+    return problems
+
+
+def _discount_matches(offer, pct):
+    original = _money(offer.get("original_price"))
+    now = _money(offer.get("now_price"))
+    if not original or now is None or original <= 0:
+        return True
+    expected = (original - now) / original * 100
+    return abs(expected - pct) <= 1.0
+
+
+def _near(value, match, words, span=30):
+    window = value[max(0, match.start() - span):match.end() + span]
+    return any(word in window for word in words)
+
+
+def _pct(value, match):
+    """The percentage that goes with this discount, read from the words around it.
+
+    "خصم 70%" and "70% خصم" are the same offer, and the match stops at the number,
+    so the sign is looked up in a small window instead of the match alone.
+    """
+    window = value[max(0, match.start() - 6):match.end() + 6]
+    found = re.search(r"(\d+)\s*%", window)
+    return int(found.group(1)) if found else None
+
+
+def check_claims(data):
+    """Errors stop publication. Warnings are the owner's call.
+
+    A word list cannot tell "يقضي على ريحة العرق" from "يقضي على حب الشباب".
+    The sentence decides: a health condition nearby keeps it an error, anything
+    else becomes a warning the owner reads before publishing. Blocking every
+    strong phrase taught the writer to rewrite honest copy, which is worse than
+    a warning nobody had to obey.
+    """
+    errors, warnings, seen = [], [], set()
+
+    def add(message, band=None):
+        if message in seen:
+            return
+        seen.add(message)
+        (band if band is not None else errors).append(message)
 
     offer = data.get("offer") if isinstance(data.get("offer"), dict) else {}
+    offer_problems = _offer_problems(offer) if offer else []
+    if offer_problems:
+        add("العرض المعلن ناقص: " + "، ".join(offer_problems) + " — كمّله أو احذف offer")
+
     for field in _fields(data):
         norm = _norm(field)
         if not norm:
@@ -331,17 +459,41 @@ def check_claims(data):
             if any(phrase in b for b in BANNED):
                 continue
             add(f"ادعاء طبي أو تمييز بلا دليل: «{phrase}» — احذفه أو حوّله لوصف للمنتج")
-        if offer:
-            continue
+        for m in CURE_VERB_RE.finditer(norm):
+            if _negated(norm, m.start()) or _in_question(norm, m.start()):
+                continue
+            if _near(norm, m, HEALTH_WORDS):
+                add(f"ادعاء طبي بلا دليل: «{m.group(0)}» على حالة صحية — احذفه أو حوّله لوصف")
+            else:
+                add(f"صيغة قوية «{m.group(0)}» — لو المقصود مرض أو عرض فهي ادعاء طبي، ولو ريحة أو أثر عادي فسيبة وصف",
+                    warnings)
+        for m in LASTING_RE.finditer(norm):
+            if _near(norm, m, HEALTH_WORDS + ("شفاء", "علاج", "أعراض")):
+                add("ادعاء طبي بلا دليل: «نهائي» — احذفه أو حوّله لوصف")
+            else:
+                add("«نهائياً» كلمة قوية — لو على مرض أو عرض فهي ادعاء طبي، غير كده سيبة وصف", warnings)
+        for m in BEFORE_AFTER_RE.finditer(norm):
+            if _near(norm, m, EVIDENCE_WORDS):
+                add("«قبل وبعد» كدليل نتيجة ادعاء بلا مصدر — احذفه أو حوّله لخطوات استخدام")
+            else:
+                add("«قبل وبعد» — لو المقصود صور أو نتائج فهي ادعاء، ولو خطوات استخدام فمفيش مشكلة", warnings)
+        for m in SOFT_RE.finditer(norm):
+            add(f"ادعاء تفوق أو أرقام «{m.group(0).strip()}» — محتاج مصدر، أو سيبه كتحذير لمراجعتك", warnings)
         for m in OFFER_RE.finditer(norm):
             if _negated(norm, m.start()) or _in_question(norm, m.start()):
                 continue
-            add(
-                f"خصم أو استعجال «{m.group(0).strip()}» من غير عرض معلن — "
-                f"أضف سعر قبل ونهاية العرض في offer أو احذفه"
-            )
+            if not offer:
+                add(f"خصم أو استعجال «{m.group(0).strip()}» من غير عرض معلن — "
+                    f"أضف سعر قبل وسعر بعد وتاريخ نهاية في offer أو احذفه")
+                break
+            if offer_problems:
+                break
+            pct = _pct(norm, m)
+            if pct is not None and not _discount_matches(offer, pct):
+                add(f"النسبة «{pct}%» مش مطابقة للسعرين في offer — صحّح الرقم أو السعرين")
+                break
             break
-    return errors, []
+    return errors, warnings
 
 
 DURATION_WORDS = {"سنة": 365, "عام": 365, "سنتين": 730, "عامين": 730,
@@ -461,6 +613,7 @@ def _norm(value):
     v = re.sub("[\u0640]", "", v)
     v = re.sub("[\u064B-\u065F\u0670]", "", v)
     v = v.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    v = v.translate(str.maketrans("٪", "%"))
     v = re.sub(r"[^\w\s\u0600-\u06FF%؟!.،]", " ", v)
     return " ".join(v.split()).lower()
 
@@ -587,7 +740,7 @@ def render(data, draft=False):
         out.append("**حقول SEO**")
         out.append(f"- عنوان الصفحة: {bidi(text(seo.get('title')))}")
         out.append(f"- وصف ميتا: {bidi(text(seo.get('meta')))}")
-        out.append(f"- كلمات البحث: {', '.join(seo.get('keywords') or [])}")
+        out.append(f"- كلمات البحث: {', '.join(str(w) for w in (seo.get('keywords') or []))}")
         out.append(f"- ALT الصورة الرئيسية: {bidi(text(seo.get('alt')))}")
     return "\n".join(out).rstrip() + "\n"
 
