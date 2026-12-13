@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import date, timedelta
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(ROOT, "scripts", "build_product_page.py")
@@ -111,25 +112,66 @@ for index, phrase in enumerate([
 ]):
     expect("proof-%02d" % index, phrase, "warning")
 
-# 7. an offer has to carry its three fields, and its numbers have to agree
-discount = {"bullets": ["خصم 70% لفترة محدودة"]}
-offers = {
-    "offer-missing": (None, 1),
-    "offer-one-key": ({"x": ""}, 1),
-    "offer-no-now": ({"original_price": "249"}, 1),
-    "offer-no-original": ({"now_price": "199", "ends": "2026-12-31"}, 1),
-    "offer-bad-date": ({"original_price": "249", "now_price": "199", "ends": "قريب"}, 1),
-    "offer-complete": ({"original_price": "249", "now_price": "75", "ends": "2026-12-31"}, 0),
-    "offer-date-dmy": ({"original_price": "249", "now_price": "75", "ends": "31/12/2026"}, 0),
-    "offer-price-mismatch": ({"original_price": "249", "now_price": "100", "ends": "2026-12-31"}, 1),
-}
-for name, (offer, want) in offers.items():
+# 7. an offer is a promise with numbers in it: fields, dates, expiry, sale
+#    price below the original, and the sale price is the price the page shows.
+#    The example product costs 199, so a valid offer runs 249 -> 199 (20%).
+today = date.today()
+future = (today + timedelta(days=30)).isoformat()
+tomorrow = (today + timedelta(days=1)).isoformat()
+yesterday = (today - timedelta(days=1)).isoformat()
+stamp = today.isoformat()
+dmy = "%s/%s/%s" % (future[8:10], future[5:7], future[0:4])
+
+pct_copy = ["خصم 20% لفترة محدودة"]
+no_pct = ["عرض لفترة محدودة"]
+offers = [
+    # name, bullets, offer, expected exit code
+    ("offer-missing", pct_copy, None, 1),
+    ("offer-one-key", pct_copy, {"x": ""}, 1),
+    ("offer-no-now", pct_copy, {"original_price": "249", "ends": future}, 1),
+    ("offer-no-original", pct_copy, {"now_price": "199", "ends": future}, 1),
+    ("offer-no-end", pct_copy, {"original_price": "249", "now_price": "199"}, 1),
+    ("offer-bad-date", pct_copy, {"original_price": "249", "now_price": "199", "ends": "قريب"}, 1),
+    ("offer-expired", pct_copy, {"original_price": "249", "now_price": "199", "ends": "2020-01-01"}, 1),
+    ("offer-ends-yesterday", pct_copy, {"original_price": "249", "now_price": "199", "ends": yesterday}, 1),
+    ("offer-ends-today", pct_copy, {"original_price": "249", "now_price": "199", "ends": stamp}, 0),
+    ("offer-ends-tomorrow", pct_copy, {"original_price": "249", "now_price": "199", "ends": tomorrow}, 0),
+    ("offer-complete", pct_copy, {"original_price": "249", "now_price": "199", "ends": future}, 0),
+    ("offer-date-dmy", pct_copy, {"original_price": "249", "now_price": "199", "ends": dmy}, 0),
+    ("offer-pct-mismatch", pct_copy, {"original_price": "249", "now_price": "100", "ends": future}, 1),
+    ("offer-now-above-original", no_pct, {"original_price": "100", "now_price": "199", "ends": future}, 1),
+    ("offer-now-equals-original", no_pct, {"original_price": "199", "now_price": "199", "ends": future}, 1),
+    # the percentage agrees with 249 -> 75 (about 70%), so the only thing wrong
+    # is that the page still shows 199: a discount the buyer never gets
+    ("offer-not-shown-price", ["خصم 70% لفترة محدودة"],
+     {"original_price": "249", "now_price": "75", "ends": future}, 1),
+    ("offer-with-currency", pct_copy,
+     {"original_price": "249 ر.س", "now_price": "199 ر.س", "ends": future}, 0),
+]
+for name, bullets, offer, want in offers:
     product = copy.deepcopy(BASE)
-    product.update(discount)
+    product["bullets"] = bullets
     if offer is not None:
         product["offer"] = offer
     code, _, err = run([PAGE, "--check", write(product, name)])
-    case("%-22s rc=%d" % (name, want), code == want, err.strip().splitlines()[-1][:80] if err else "")
+    case("%-24s rc=%d" % (name, want), code == want, err.strip().splitlines()[-1][:80] if err else "")
+
+# 7b. the same rules hold on the catalogue path, where a whole store is built
+def catalog_offer(name, offer, want, bullets=None):
+    data = copy.deepcopy(CAT)
+    data["products"][0]["price"] = "199"
+    data["products"][0]["bullets"] = bullets or pct_copy
+    data["products"][0]["offer"] = offer
+    code, out, err = run([CATALOG, write(data, name), "--out", os.path.join(WORK, name)])
+    case("catalog %-16s rc=%d" % (name, want), code == want,
+         (err.strip().splitlines() or [""])[-1][:80])
+
+
+catalog_offer("cat-offer-valid", {"original_price": "249", "now_price": "199", "ends": future}, 0)
+catalog_offer("cat-offer-expired", {"original_price": "249", "now_price": "199", "ends": "2020-01-01"}, 1)
+catalog_offer("cat-offer-not-shown", {"original_price": "249", "now_price": "75", "ends": future}, 1,
+              bullets=["خصم 70% لفترة محدودة"])
+catalog_offer("cat-offer-inverted", {"original_price": "100", "now_price": "199", "ends": future}, 1)
 
 # 8. the Arabic percent sign reads like the Latin one, in both orders
 for index, phrase in enumerate(["خصم ٧٠٪", "٧٠٪ خصم", "70% خصم"]):
