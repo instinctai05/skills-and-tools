@@ -87,6 +87,12 @@ sentence and ordinary copy in the next.
   `now_price` that differs from the product's own `price`. That last one is the quiet one: the page
   advertises a discount and the buyer pays full price. When the copy states a percentage, it has to
   agree with the two prices.
+
+  Every price is read as one amount, with an optional currency before or after it: `199`, `199.50`,
+  `199.50 ر.س`, `١٩٩٫٥٠ ر.س` and `1,299` all read. A value with two numbers in it (`199 أو 249`) or
+  a number buried in words (`حوالي 199`) is refused rather than guessed, and `price` itself is
+  required as soon as there is an offer: a price that lives only in `price_note` cannot be checked,
+  so it does not count.
 - Medical claims and superiority claims: matched on word stems, so «يعالج», «الشفاء», «معالجة» and
   «الأفضل بالسوق» are caught even though they are not on the exact phrase list. A negated claim
   («لا يعالج») or a question the page answers («هل يعالج؟») is not blocked.
