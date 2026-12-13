@@ -354,15 +354,34 @@ OFFER_FIELDS = ("original_price", "now_price", "ends")
 DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%d-%m-%Y", "%d/%m/%Y")
 
 
+# currency words that may sit before or after an amount
+CURRENCY_WORDS = (
+    "ر.س", "ريال", "رس", "﷼", "SAR", "AED", "درهم", "د.إ", "EGP", "ج.م",
+    "KWD", "د.ك", "QAR", "ر.ق", "USD", "$",
+)
+
+
 def _money(value):
-    """A price written 199, 199.00, 199 ر.س or 1,299 is still a number."""
+    """One amount, or None. A price field holds a number and a currency, not prose.
+
+    "199.50 ر.س" is a price: the currency token is removed first, so its dot
+    cannot swallow the decimal point. "199 أو 249" and "حوالي 199" are not a
+    price, and this returns None for them instead of guessing which number was
+    meant. Guessing here is how a discount gets checked against the wrong figure.
+    """
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return float(value)
-    digits = re.sub(r"[^\d.]", "", str(value or "").replace(",", ""))
-    try:
-        return float(digits)
-    except ValueError:
+    raw = str(value or "").strip()
+    if not raw:
         return None
+    raw = raw.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    raw = raw.replace("٫", ".").replace("٬", "").replace(",", "")
+    for token in CURRENCY_WORDS:
+        raw = raw.replace(token, " ")
+    raw = raw.strip()
+    if not re.fullmatch(r"\d+(?:\.\d+)?", raw):
+        return None
+    return float(raw)
 
 
 def _parse_date(value):
@@ -403,16 +422,27 @@ def _offer_problems(offer, shown_price=None):
             problems.append(f"تاريخ نهاية العرض فات ({parsed.isoformat()}) — العرض مش قائم")
     original = _money(offer.get("original_price"))
     now = _money(offer.get("now_price"))
-    if original is not None and now is not None:
-        if now >= original:
-            problems.append("«now_price» لازم يكون أقل من «original_price»")
-        elif shown_price is not None:
-            shown = _money(shown_price)
-            if shown is not None and abs(shown - now) > 0.009:
-                problems.append(
-                    f"«now_price» ({now:g}) مش مطابق لسعر المنتج المعروض ({shown:g}) — "
-                    f"العميل هيشوف خصم ويدفع السعر الكامل"
-                )
+    if original is not None and now is not None and now >= original:
+        problems.append("«now_price» لازم يكون أقل من «original_price»")
+    elif now is not None:
+        # an offer needs the price the buyer will actually pay, written as a
+        # number. A price that lives only in price_note cannot be checked, and
+        # an unreadable price would silently skip the comparison.
+        shown = _money(shown_price)
+        if not str(shown_price or "").strip():
+            problems.append(
+                "«price» مطلوب مع أي عرض — السعر في price_note مش سعر يمكن فحصه"
+            )
+        elif shown is None:
+            problems.append(
+                f"«price» مش رقم مقروء ({str(shown_price).strip()[:20]}) — "
+                f"اكتب رقم واحد، زي 199 أو 199.50، من غير كلام حواليه"
+            )
+        elif abs(shown - now) > 0.009:
+            problems.append(
+                f"«now_price» ({now:g}) مش مطابق لسعر المنتج المعروض ({shown:g}) — "
+                f"العميل هيشوف خصم ويدفع السعر الكامل"
+            )
     return problems
 
 
@@ -709,7 +739,7 @@ def _price_line(data):
     price = text(data.get("price"))
     note = text(data.get("price_note"))
     currency = text(data.get("currency"))
-    if price and currency and re.fullmatch(r"[\d.,\s]+", price):
+    if price and currency and currency not in price and _money(price) is not None:
         price = f"{price} {currency}"
     return " ".join(x for x in (price, note) if x)
 
