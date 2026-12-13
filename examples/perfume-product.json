@@ -60,5 +60,13 @@
   },
   "price": "199",
   "currency": "ر.س",
-  "stock": "24"
+  "stock": "24",
+  "policy_facts": {
+    "shipping_days": {
+      "min": 2,
+      "max": 4
+    },
+    "return_days": 14,
+    "cod": true
+  }
 }
