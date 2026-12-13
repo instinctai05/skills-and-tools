@@ -64,6 +64,41 @@ limits there are the platform's, not yours.
    copied from the store profile. A page that promises "شحن مجاني" or "ضمان سنة" without that
    declaration is an error, not a warning.
 
+### Store policies are numbers, not prose
+
+A policy the checker has to read from a sentence is a policy it can only guess at. "الدفع عند الاستلام:
+غير متاح" and "الدفع عند الاستلام متاح" differ by one word, and the page can say the opposite of what
+the store allows without anything noticing. So the product file declares the checkable policies as
+facts:
+
+```json
+"policy_facts": {
+  "shipping_days": {"min": 2, "max": 4},
+  "return_days": 14,
+  "warranty_months": 6,
+  "cod": true,
+  "free_shipping_over": 200
+}
+```
+
+When `policy_facts` is present it is the only source of truth, and the page is checked against it:
+
+- `cod: false` with a page that says «الدفع عند الاستلام متاح» is an error, and `cod: true` with a
+  page that says «غير متاح» is an error too: both are the page lying about the store.
+- A return or warranty window in the copy has to equal `return_days` or `warranty_months`. "6 أشهر"
+  is 180 days, and it matches `warranty_months: 6`.
+- A delivery speed faster than `shipping_days.min` is an error, and a free-shipping promise needs
+  `free_shipping_over`.
+
+`policies` (the readable text) can stay next to it for the owner and the buyer. What changes is that
+the numbers decide, not the wording.
+
+**Older files still work, but not silently.** Without `policy_facts` the checker reads the free text
+in `policies`. When the page states a duration and the policy text holds no number for it, or the
+page talks about cash on delivery and the policy text does not say متاح or غير متاح, the page is
+refused with a message telling the owner to move that policy into `policy_facts`. It is never
+treated as verified because a sentence happened to be there.
+
 ### What the checker blocks, and what it lets through
 
 Two bands, and the difference matters. An **error** stops the page (exit 1). A **warning** is printed
@@ -99,6 +134,8 @@ sentence and ordinary copy in the next.
 - A return or warranty window that disagrees with the declared policy number: an error.
 - A policy key declared with an empty value: an error, because the page would promise nothing while
   the sheet shows the field as filled.
+- A price written as a number (`"price": 199`) is read like `"199"`: the page shows it with the
+  currency instead of dropping it.
 - Strong words that are a claim only in context: «يقضي على», «يزيل», «نهائياً», «قبل وبعد». With a
   health condition in the same sentence ("يقضي على حب الشباب") they are an error. With anything else
   ("يقضي على ريحة العرق", "خالي من الكحول نهائياً", "للتلميع قبل وبعد الاستخدام") they are a

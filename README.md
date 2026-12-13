@@ -159,8 +159,10 @@ that changed.
   prove. Those are the lines that get accounts restricted.
 - It will not translate English copy word for word. Arabic store copy is written, not translated.
 - It will not let a page promise a policy the store has not declared. Free shipping, a return window
-  or a warranty is a store fact: the product file has to carry it under `policies`, copied from the
-  store profile, or the build fails. A discount needs the same treatment: an `offer` with a before
+  or a warranty is a store fact: the product file has to carry it under `policy_facts` as numbers
+  (shipping days, return days, warranty months, cash on delivery true or false), or under `policies`
+  as text it can read a number from, or the build fails. A page that says «الدفع عند الاستلام متاح»
+  when the store set `cod: false` does not build. A discount needs the same treatment: an `offer` with a before
   price, an after price and an end date, or the page does not build.
 - It will not replace the owner's judgement on a claim. Strong words in an ordinary sentence are
   printed as warnings to read, not blocks to obey, and a claim worded outside the checked list can
