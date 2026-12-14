@@ -58,7 +58,7 @@
 
 ```bash
 git clone https://github.com/instinctai05/skills-and-tools.git
-cp -r skills-and-tools/store-copy-ar ~/.claude/skills/ar-store-copy
+mkdir -p ~/.claude/skills && cp -r skills-and-tools/store-copy-ar ~/.claude/skills/ar-store-copy
 ```
 
 اسم المجلد لازم يبقى `ar-store-copy` عشان يطابق `name` اللي جوه `SKILL.md`. بعدها افتح جلسة جديدة واطلب «صفحة منتج للعطر الجديد» من غير ما تسمّي السكيل.
@@ -69,7 +69,7 @@ cp -r skills-and-tools/store-copy-ar ~/.claude/skills/ar-store-copy
 cp -r skills-and-tools/store-copy-ar ar-store-copy && zip -r ar-store-copy.zip ar-store-copy
 ```
 
-بعدها: Settings → Features → Skills → ارفع الملف. محتاج خطة فيها تنفيذ كود.
+بعدها: Customize → Skills → ارفع الملف. محتاج خطة فيها تنفيذ كود.
 
 ### مع أي وكيل تاني
 
@@ -100,7 +100,7 @@ open build/preview.html
 python3 tests/test_pack.py
 ```
 
-الاختبارات بتطبع `163/163 cases passed` وبتخرج بـ 0. كود الخروج من السكربتات: `0` نظيف، `1` أخطاء محتوى تمنع النشر، `2` ملف الإدخال نفسه بايظ.
+الاختبارات بتطبع `173/173 cases passed` وبتخرج بـ 0. كود الخروج من السكربتات: `0` نظيف، `1` أخطاء محتوى تمنع النشر، `2` ملف الإدخال نفسه بايظ.
 
 ---
 
@@ -177,7 +177,7 @@ python3 scripts/build_product_page.py examples/perfume-product.json
 جاهز في build/: pages/ , products_for_import.csv , listings.md , preview.html
 ```
 
-و`python3 tests/test_pack.py` بيطبع `163/163 cases passed`.
+و`python3 tests/test_pack.py` بيطبع `173/173 cases passed`.
 
 والمقارنة بين نص المتجر القديم والنص بعد المسار: [`examples/before-after.md`](examples/before-after.md).
 
@@ -199,13 +199,14 @@ python3 scripts/build_product_page.py examples/perfume-product.json
 | `workflows/campaign-calendar.md` | خطة أربعة أسابيع لرمضان والجمعة البيضاء واليوم الوطني |
 | `scripts/build_product_page.py` | يبني صفحة واحدة ويوقف لو فيها خطأ |
 | `scripts/build_catalog.py` | يبني كتالوج كامل: صفحات، CSV، تقرير مراجعة، معاينة HTML |
-| `tests/test_pack.py` | اختبارات الحزمة: 163 حالة من غير مكتبات ولا إنترنت |
+| `tests/test_pack.py` | اختبارات الحزمة: 173 حالة من غير مكتبات ولا إنترنت |
 
 ---
 
 ## اللي الحزمة ما تعمله
 
 - **ما تخترعش رقم.** سعر، خصم، ضمان، مدة شحن، شهادة، «أصلي» — كل واحد لازم يكون في ملف المتجر أو في رسالة صاحب المتجر، وإلا يطلع `[أكمل]`.
+- **مبلغ الشحن أو الهدية أو عرض الكمية مالوش حقل:** بيطلع تنبيه تقراه، مش بيوقف النشر.
 - **خمسة أرقام بس بيتقارنوا آلياً:** السعر المكتوب في النص مقابل `price`، وسعر قبل العرض مقابل `offer`، ونسبة الخصم مقابل سعري العرض، ومدة الشحن (وبس لو أسرع من المعلن)، ومدة الاسترجاع والضمان. أي رقم تاني زي «ثبات 30 ساعة» أو «بطارية 2000 مللي» مش مربوط بحقل، فبيعدي ولو غلط.
 - **الفحص سقف مش أرضية.** كلمة ادعاء مكتوبة بغير الكلمات اللي في القائمة ممكن تعدي: مقارنة ببراند بالاسم، أو «الدكتور نصحه بيها». القائمة بتمنع الغلط الشائع، مش كل غلط.
 - **مدة الشحن بتتقارن بالمدى، بس بالحد الأقل.** «شحن 2–4 أيام» في الصفحة وسياسة معلنة 5–9 أيام بتترفض، لأن أسرع مدة في الصفحة أسرع من أسرع مدة معلنة. أما «3–4 أيام» مع سياسة 2–5 فبتعدي، لأن أبطأ مدة في الصفحة جوه المدى.
@@ -237,10 +238,10 @@ A free skill pack for Arabic e-commerce stores on Salla, Zid and Shopify. It wri
 
 ```bash
 git clone https://github.com/instinctai05/skills-and-tools.git
-cp -r skills-and-tools/store-copy-ar ~/.claude/skills/ar-store-copy
+mkdir -p ~/.claude/skills && cp -r skills-and-tools/store-copy-ar ~/.claude/skills/ar-store-copy
 ```
 
-Keep the folder name `ar-store-copy`: it has to match `name` in `SKILL.md`. On claude.ai, zip the folder and upload it under Settings → Features → Skills. Per-surface caveats are in [`INSTALL.md`](INSTALL.md).
+Keep the folder name `ar-store-copy`: it has to match `name` in `SKILL.md`. On claude.ai, zip the folder and upload it under Customize → Skills. Per-surface caveats are in [`INSTALL.md`](INSTALL.md).
 
 ## 60-second quickstart
 
@@ -248,7 +249,7 @@ Keep the folder name `ar-store-copy`: it has to match `name` in `SKILL.md`. On c
 cd skills-and-tools/store-copy-ar
 python3 scripts/build_product_page.py examples/perfume-product.json
 python3 scripts/build_catalog.py examples/catalog.json --out build
-python3 tests/test_pack.py     # 163/163 cases passed
+python3 tests/test_pack.py     # 173/173 cases passed
 ```
 
 Python 3.8+, standard library only, no network. Exit codes: `0` clean, `1` content errors that block publishing, `2` the input file itself is broken.
