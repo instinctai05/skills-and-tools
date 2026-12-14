@@ -17,7 +17,7 @@ the problem, not the body.
 ## claude.ai
 
 1. Zip the folder: `cd .. && cp -r store-copy-ar ar-store-copy && zip -r ar-store-copy.zip ar-store-copy`
-2. Settings → Features → Skills → upload the zip.
+2. Customize → Skills → upload the zip.
 3. Needs a plan with code execution (Pro, Max, Team, Enterprise). Skills are per user, not shared
    across an organization.
 
