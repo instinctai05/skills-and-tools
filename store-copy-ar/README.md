@@ -81,6 +81,8 @@ cp -r skills-and-tools/store-copy-ar ar-store-copy && zip -r ar-store-copy.zip a
 
 ## أول ٦٠ ثانية
 
+لو عمرك ما فتحت تيرمنال قبل كده، فيه دليل بالصور خطوة بخطوة: [`../docs/merchant-guide.md`](../docs/merchant-guide.md).
+
 محتاج Python 3.8 أو أحدث، ومن غير أي مكتبات.
 
 ```bash
