@@ -4,10 +4,10 @@
 
 ```bash
 # personal (all projects)
-mkdir -p ~/.claude/skills && cp -r store-copy-engine-ar ~/.claude/skills/ar-store-copy
+mkdir -p ~/.claude/skills && cp -r skills-and-tools/store-copy-ar ~/.claude/skills/ar-store-copy
 
 # or per project
-mkdir -p .claude/skills && cp -r store-copy-engine-ar .claude/skills/ar-store-copy
+mkdir -p .claude/skills && cp -r skills-and-tools/store-copy-ar .claude/skills/ar-store-copy
 ```
 
 Keep the folder name `ar-store-copy` so it matches `name:` in `SKILL.md`. Start a new session, then
@@ -16,7 +16,7 @@ the problem, not the body.
 
 ## claude.ai
 
-1. Zip the folder: `zip -r ar-store-copy.zip store-copy-engine-ar`
+1. Zip the folder: `cd .. && cp -r store-copy-ar ar-store-copy && zip -r ar-store-copy.zip ar-store-copy`
 2. Settings → Features → Skills → upload the zip.
 3. Needs a plan with code execution (Pro, Max, Team, Enterprise). Skills are per user, not shared
    across an organization.
