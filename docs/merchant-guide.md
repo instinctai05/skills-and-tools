@@ -18,7 +18,7 @@ https://github.com/instinctai05/skills-and-tools
 
 ![الصفحة الرئيسية للحزمة والزرار الأخضر Code](img/2-repo.png)
 
-هينزل ملف اسمه `skills-and-tools-main.zip`. افتحه من مجلد التنزيلات واضغط عليه مرتين، هيتفك لوحده على ويندوز وماك.
+هينزل ملف اسمه `skills-and-tools-main.zip` في مجلد التنزيلات. على ماك: اضغط عليه مرتين هيتفك لوحده. على ويندوز: كليك يمين عليه، وبعدين **Extract All**، وبعدين **Extract**.
 
 ## خطوة 2: افتح مجلد الحزمة
 
@@ -32,7 +32,13 @@ https://github.com/instinctai05/skills-and-tools
 
 ![ملف المتجر وخاناته](img/3-profile.png)
 
-مهم: أي خانة مش متأكد منها سيبها زي ما هي `[أكمل]`. الأداة مش هتخترع رقم مكانك، وهتفضل تقولك إن الخانة ناقصة لحد ما تعبّيها.
+مهم: أي خانة مش متأكد منها سيبها زي ما هي `[أكمل]`. الأداة مش هتخترع رقم مكانك، وهتوقف النشر وتقولك:
+
+```
+خطأ: فيه 1 موضع [أكمل] — حقائق ناقصة. عبّئها أو احذف السطر قبل النشر
+```
+
+يعني الخانة اللي سبتها ناقصة هي اللي موقفة النشر، مش عطل في الأداة.
 
 ## خطوة 4: اعمل صفحة منتج واحدة
 
@@ -55,7 +61,7 @@ python3 scripts/build_product_page.py examples/perfume-product.json
 
 ## خطوة 5: شوف الفحص وهو بيرفض
 
-عايز تشوف الأداة وهي بتوقف نشر غلط؟ افتح `examples/perfume-product.json` بأي محرر نصوص، وبدّل أي سطر فيه بسعر مختلف، مثلًا غيّر `199` في السعر لـ `99`، واحفظ، وشغّل نفس السطر من خطوة 4.
+عايز تشوف الأداة وهي بتوقف نشر غلط؟ افتح `examples/perfume-product.json` بأي محرر نصوص، وفي قائمة `bullets` ضيف سطر جديد: `"السعر 99 ريال بس"`، واحفظ، وشغّل نفس السطر من خطوة 4.
 
 هيطلع لك:
 
@@ -65,7 +71,7 @@ python3 scripts/build_product_page.py examples/perfume-product.json
 النتيجة: ممنوع النشر — 1 خطأ.
 ```
 
-ده مش عطل. ده الفحص شغال: الصفحة بتوعد بسعر، والسلة هتحسب سعر تاني، فالأداة رفضت تنشر. رجّع الرقم زي ما كان وكمّل.
+ده مش عطل. ده الفحص شغال: النص بيوعد بـ99، والسلة هتحسب 199، فالأداة رفضت تنشر. امسح السطر اللي ضفته وكمّل.
 
 ## اللي الحزمة مش بتعمله، وده مهم تعرفه قبل ما تبدأ
 
@@ -76,4 +82,4 @@ python3 scripts/build_product_page.py examples/perfume-product.json
 
 ## English summary
 
-A five-step guide for a store owner who has never opened a terminal: download the ZIP from GitHub, open the `store-copy-ar` folder, fill `references/store-profile.md` leaving unknown cells as `[أكمل]`, run one command to build a product page, then change a price in the example to watch the checker refuse it. Screenshots are of the real pages. The guide states plainly that there is no graphical interface, no app-store or browser version, and that a fully terminal-free path through claude.ai was not available to verify: the account's Capabilities settings have no Skills section, and Claude Code in the browser asked for account verification before it would run.
+A five-step guide for a store owner who has never opened a terminal: download the ZIP from GitHub, open the `store-copy-ar` folder, fill `references/store-profile.md` leaving unknown cells as `[أكمل]`, run one command to build a product page, then add a bullet saying the price is 99 to watch the checker refuse it against the 199 price field. Screenshots are of the real pages. The guide states plainly that there is no graphical interface, no app-store or browser version, and that a fully terminal-free path through claude.ai was not available to verify: the account's Capabilities settings have no Skills section, and Claude Code in the browser asked for account verification before it would run.
