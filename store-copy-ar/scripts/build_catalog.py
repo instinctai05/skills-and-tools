@@ -41,6 +41,7 @@ from build_product_page import (  # noqa: E402
     check_faq,
     check_limits,
     check_policies,
+    check_prices,
     check_specs,
     render,
     text,
@@ -287,7 +288,8 @@ def main():
             # report every problem and skip it instead of crashing halfway
             errors += [f"#{i}: {x}" for x in shape]
             continue
-        for fn in (check_limits, check_specs, check_faq, check_claims, check_policies, check_quality):
+        for fn in (check_limits, check_specs, check_faq, check_claims, check_policies,
+               check_prices, check_quality):
             e, w = fn(p)
             product_errors += e
             errors += [f"#{i}: {x}" for x in e]
