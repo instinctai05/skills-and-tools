@@ -278,6 +278,8 @@ for name, cod, phrase, want in (
     d = copy.deepcopy(BASE)
     d["policy_facts"] = {"shipping_days": {"min": 2, "max": 4}, "return_days": 14, "cod": cod}
     d["bullets"] = [phrase]
+    if not cod:
+        d["before_you_order"] = []
     code, _, err = run([PAGE, "--check", write(d, name)])
     case("%-22s rc=%d" % (name, want), code == want, err.strip().splitlines()[-1][:80] if err else "")
 
@@ -419,6 +421,146 @@ for index in range(60):
     if code not in (0, 1, 2) or "Traceback" in err:
         bad.append((index, key, code))
 case("fuzz: 60 damaged files, no crash", not bad, bad[:3])
+
+
+# 15. regressions found in review of v0.12
+def variant(name, want, bullet=None, facts=None, edit=None, only_facts=False):
+    product = copy.deepcopy(BASE)
+    if facts is not None:
+        product["policy_facts"] = facts if only_facts else dict(product["policy_facts"], **facts)
+    if bullet is not None:
+        product["bullets"] = [bullet]
+    if edit:
+        edit(product)
+    code, _, err = run([PAGE, "--check", write(product, name)])
+    bad = [line for line in err.splitlines() if line.startswith(("خطأ", "Trace"))]
+    case("v12 %-28s rc=%d" % (name, want), code == want, bad[:1])
+
+
+def bare(product):
+    """A page whose only policy mentions are the ones the case adds."""
+    product.pop("policies", None)
+    product["before_you_order"] = []
+    product["short_description"] = "عود كمبودي بلمسة عنبر، تركيز Extrait، حجم 50 مل، مناسب للمساء والمناسبات."
+    product["faq"] = [{"q": "هل هو أصلي؟", "a": "نعم ومعه فاتورة."}] * 4
+    product["specs"] = {"الحجم": "50 مل", "التركيز": "Extrait", "العائلة": "خشبي"}
+    product["seo"].update(meta="عطر عود كمبودي بتركيز Extrait", title="عطر عود كمبودي")
+
+
+def cod_unavailable(product):
+    product["before_you_order"] = []
+    product["policies"].pop("الدفع عند الاستلام")
+
+
+variant("empty-facts-warranty", 1, "عليه ضمان من المتجر", {}, bare, True)
+variant("empty-facts-shipping", 1, "الشحن لكل المدن", {}, bare, True)
+variant("delivery-hour", 1, "التوصيل خلال ساعة")
+variant("delivery-same-day", 1, "التوصيل في نفس اليوم")
+variant("delivery-1-day-digit", 1, "التوصيل خلال 1 يوم")
+variant("delivery-range-too-fast", 1, "التوصيل من 1 إلى 3 أيام")
+variant("delivery-range-ok", 0, "التوصيل من 2 إلى 4 أيام")
+variant("warranty-year-12", 0, "ضمان سنة", {"warranty_months": 12})
+variant("warranty-two-years-24", 0, "ضمان سنتين", {"warranty_months": 24})
+variant("warranty-lifetime", 1, "ضمان مدى الحياة", {"warranty_months": 6})
+variant("warranty-none", 1, "عليه ضمان من المتجر", {"warranty_months": 0})
+variant("yufar-not-discount", 0, "الغطاء يوفر إغلاق 100%")
+variant("cod-false-example", 1, None, {"cod": False})
+variant("cod-false-bare-mention", 1, "الدفع: مدى والدفع عند الاستلام", {"cod": False})
+variant("cod-false-not-available", 0, "الدفع عند الاستلام غير متوفر", {"cod": False}, cod_unavailable)
+variant("free-over-unstated", 1, "شحن مجاني لكل الطلبات", {"free_shipping_over": 300})
+variant("free-over-stated", 0, "شحن مجاني للطلبات فوق 300 ريال", {"free_shipping_over": 300})
+variant("free-none", 1, "شحن مجاني لكل الطلبات", {"free_shipping_over": None})
+variant("free-negated-in-text", 1, "شحن مجاني لكل الطلبات", None,
+        lambda p: p["policies"].update({"الشحن": "من 2 إلى 4 أيام، لا يوجد شحن مجاني"}))
+for label, phrase in [("discount-upto", "خصومات حتى 60%"), ("discount-half", "بنص السعر"),
+                      ("discount-save", "وفر 100 ريال"), ("unrivalled", "بدون منازع الأفضل في السعودية"),
+                      ("physio-shield", "علاج طبيعي يشفي الصداع")]:
+    variant(label, 1, phrase)
+variant("authentic-by-accident", 1, "أصلي 100%", None,
+        lambda p: p["policies"].update({"الاسترجاع": "14 يوم بحالته الأصلية"}))
+variant("comma-decimal-price", 0, None, None, lambda p: p.update(price="199,50"))
+
+# 16. catalogue outputs
+data = copy.deepcopy(CAT)
+data["products"][0]["price"] = "١٩٩ ر.س"
+out = os.path.join(WORK, "v12-price")
+run([CATALOG, write(data, "v12-price"), "--out", out])
+preview = open(os.path.join(out, "preview.html"), encoding="utf-8").read()
+rows = list(csv.DictReader(open(os.path.join(out, "products_for_import.csv"), encoding="utf-8-sig")))
+case("preview shows one currency", "ر.س ر.س" not in preview, "")
+case("csv price is a plain number", rows[0]["price"] == "199", rows[0]["price"])
+
+data = copy.deepcopy(CAT)
+data["products"][0]["bullets"] = ["عايز عطر؟ تبي عود؟"]
+code, stdout, err = run([CATALOG, write(data, "v12-dialect"), "--out", os.path.join(WORK, "v12-dialect")])
+case("catalogue warns on mixed dialect", "لهجة مختلطة" in err, err[-80:])
+
+data = copy.deepcopy(CAT)
+data["products"][0]["bullets"] = ["يعالج الصداع"]
+out = os.path.join(WORK, "v12-draft")
+run([CATALOG, write(data, "v12-draft"), "--out", out])
+case("draft preview says so", "مسودة" in open(os.path.join(out, "preview.html"), encoding="utf-8").read(), "")
+
+product = copy.deepcopy(BASE)
+product["bullets"] = ["الثبات من 8-10 ساعات"]
+code, out_text, err = run([PAGE, write(product, "v12-range")])
+case("range keeps one 'من'", "من من" not in out_text, "")
+
+# 17. found by writing real Egyptian copy
+for label, phrase in [("eg-return-tergao", "ترجعه خلال 60 يوم"), ("eg-return-negaao", "نرجعهولك لو طلبت خلال 30 يوم"),
+                      ("eg-return-badel", "بدّله خلال 30 يوم")]:
+    variant(label, 1, phrase)
+variant("eg-return-right-window", 0, "ترجعه خلال 14 يوم")
+variant("eg-melts-back-is-not-return", 0, "العسل الجامد يرجع سايل في المية الدافية")
+variant("eg-free-over-in-answer", 0, "مجاني للطلبات فوق 1000 جنيه", {"free_shipping_over": 1000})
+
+variant("eg-return-imperative", 1, "رجّعه خلال 60 يوم")
+
+# 18. found by reading the built pages
+data = copy.deepcopy(CAT)
+data["products"][0].update(result_line="جملة النتيجة التجريبية", price="850", offer={
+    "original_price": "1000", "now_price": "850", "ends": "2027-01-15"})
+out = os.path.join(WORK, "v12-visible")
+run([CATALOG, write(data, "v12-visible"), "--out", out])
+for output in ("preview.html", "products_for_import.DRAFT.csv", "products_for_import.csv",
+               os.path.join("pages", data["products"][0]["sku"] + ".md")):
+    path = os.path.join(out, output)
+    if not os.path.exists(path):
+        continue
+    body = open(path, encoding="utf-8-sig").read()
+    case("result line reaches %s" % output[:24], "جملة النتيجة التجريبية" in body, "")
+preview = open(os.path.join(out, "preview.html"), encoding="utf-8").read()
+case("offer shows the old price", "بدل 1000" in preview, "")
+case("offer shows its end date", "15/1/2027" in preview, "")
+
+# 19. the authenticity question depends on the product
+def asks_for_authenticity(label, want, name, flag=None):
+    product = copy.deepcopy(BASE)
+    bare(product)
+    product["name"] = name
+    if flag is not None:
+        product["authenticity_question"] = flag
+    product["faq"] = [{"q": "الشحن بياخد قد إيه؟", "a": "حسب المدينة."}] * 4
+    _, _, err = run([PAGE, "--check", write(product, label)])
+    case("authenticity %s" % label, ("اعتراض: الأصلي" in err) == want, "")
+
+
+asks_for_authenticity("perfume", True, "عطر عود 50 مل")
+asks_for_authenticity("speaker", True, "سماعة بلوتوث 20 وات")
+asks_for_authenticity("bedsheet", False, "طقم ملاية سرير قطن 160 سم")
+asks_for_authenticity("kids-clothes", False, "ترينج أطفال من 3 لـ8 سنين")
+asks_for_authenticity("flag-on", True, "طقم ملاية سرير", True)
+asks_for_authenticity("flag-off", False, "عطر عود 50 مل", False)
+
+# 20. Egyptian words that are not Gulf words
+for label, phrase, mixed in [("tban", "مش هتلف، وأوضتك تبان مترتبة", False),
+                             ("byewsal", "مش محتاج تنزل، بيوصلك لحد البيت", False),
+                             ("real-mix", "عايز عطر؟ تبي عود؟", True),
+                             ("gulf-yewsal", "عايز عطر؟ يوصلك الحين", True)]:
+    product = copy.deepcopy(BASE)
+    product["bullets"] = [phrase]
+    _, _, err = run([PAGE, "--check", write(product, "dialect-" + label)])
+    case("dialect %s" % label, ("لهجة مختلطة" in err) == mixed, "")
 
 # report
 failed = [name for name, ok, _ in results if not ok]
