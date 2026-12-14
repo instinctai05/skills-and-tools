@@ -5,7 +5,7 @@
 ## اللي هتحتاجه
 
 - كمبيوتر ويندوز أو ماك.
-- Python 3.8 أو أحدث. ماك بييجي فيه Python جاهز في العادة. ويندوز: نزّله من python.org وفي أول شاشة في التنزيل علّم على «Add Python to PATH».
+- Python 3.8 أو أحدث. على ماك: لو كتبت `python3` وطلب منك تنزيل أدوات المطورين، وافق، أو نزّل Python من python.org. ويندوز: نزّله من python.org وفي أول شاشة في التنزيل علّم على «Add Python to PATH».
 - مش محتاج إنترنت بعد التنزيل، ومش محتاج تسجّل في أي حاجة، ومش محتاج تدفع.
 
 ## خطوة 1: نزّل الحزمة
@@ -77,9 +77,9 @@ python3 scripts/build_product_page.py examples/perfume-product.json
 
 - **مفيش واجهة رسومية.** كل اللي في الدليل ده سطر واحد في شاشة الأوامر. مش محتاج تعرف غيره، بس لازم تعرف إن الشكل ده هو الشكل.
 - **مفيش نسخة في متجر تطبيقات ولا إضافة للمتصفح.** الحزمة مجلد ملفات، وبتشتغل بـ Python على جهازك.
-- **مسار «من غير سطر أوامر خالص» مش متاح دلوقتي.** اتفحص حساب claude.ai وفيه قسم Capabilities بس مفيش فيه قسم Skills، وClaude Code في المتصفح طلب توثيق الحساب قبل ما يشتغل. فالدليل ده بيقولك الطريق اللي شغال فعلًا، مش الطريق اللي نفسنا فيه.
+- **الدليل بيشرح طريق شاشة الأوامر بس.** رفع الحزمة كمهارة على claude.ai متشرح في [README الحزمة](../store-copy-ar/README.md)، ومتجربش في الدليل ده.
 - **خمسة أرقام بس بيتقارنوا آلياً:** السعر المكتوب في النص مقابل سعر المنتج، سعر قبل العرض، نسبة الخصم، مدة الشحن (وبس لو أسرع من المعلن)، ومدة الاسترجاع والضمان. رقم زي «ثبات 30 ساعة» مش مربوط بحقل، فبيعدي زي ما هو، وده مكتوب في README كمان.
 
 ## English summary
 
-A five-step guide for a store owner who has never opened a terminal: download the ZIP from GitHub, open the `store-copy-ar` folder, copy the example product file and edit it, leaving unknown facts as `[أكمل]`, run one command to build a product page, then add a bullet saying the price is 99 to watch the checker refuse it against the 199 price field. Screenshots are of the real pages. The guide states plainly that there is no graphical interface, no app-store or browser version, and that a fully terminal-free path through claude.ai was not available to verify: the account's Capabilities settings have no Skills section, and Claude Code in the browser asked for account verification before it would run.
+A five-step guide for a store owner who has never opened a terminal: download the ZIP from GitHub, open the `store-copy-ar` folder, copy the example product file and edit it, leaving unknown facts as `[أكمل]`, run one command to build a product page, then add a bullet saying the price is 99 to watch the checker refuse it against the 199 price field. Screenshots are of the real pages. The guide states plainly that there is no graphical interface and no app-store or browser version. It covers the terminal path only; uploading the skill to claude.ai is described in the skill README and was not tested here.
