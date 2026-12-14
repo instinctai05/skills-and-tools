@@ -1,6 +1,6 @@
 ---
 name: ar-store-copy
-description: Writes and checks Arabic store copy for Salla, Zid and Shopify: product pages, ad copy, WhatsApp replies, campaign plans, in the store's dialect, and refuses claims the store's policy does not back.
+description: Writes and checks Arabic store copy (Salla, Zid, Shopify): وصف منتج، إعلانات، ردود العملاء، خطة رمضان. Product pages, ads, WhatsApp replies, campaigns; checks promises against store policy.
 ---
 
 # Arabic Store Copy / محتوى المتجر العربي
@@ -17,7 +17,7 @@ pack root, or pasted in the conversation).
 - If it is filled: use it and do not ask again.
 - If it is missing: ask for the six fields in one short message — store name, what it sells, market
   and currency, dialect, shipping and return policy, and one thing the store can prove (licence,
-  warranty, lab test, invoice). Do not write a single line of output before these are answered.
+  warranty, lab test, invoice). Ask once; if answers are still missing, draft with `[أكمل: ...]` markers instead of asking again.
 - If a field is "I don't know": leave a visible `[أكمل: ...]` marker in the output. Never fill it
   with a plausible guess.
 
