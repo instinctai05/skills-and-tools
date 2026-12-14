@@ -1,206 +1,253 @@
-# Store Copy Engine — Arabic / محرّك محتوى المتجر
+# محرّك محتوى المتاجر — عربي
 
-A drop-in skill pack for Arabic e-commerce stores on Salla, Zid and Shopify. It writes and checks
-the four pieces of content a store pays someone for every week: product pages, ad copy, WhatsApp
-replies, and the seasonal campaign calendar.
+سكيل جاهز لمتاجر سلة وزد وشوبيفاي: يكتب صفحة المنتج، ونصوص الإعلانات، وردود الواتساب، وخطة المواسم، بلهجة المتجر وعلى حقول المنصة نفسها. ومعه سكربت يرفض ينشر صفحة فيها وعد مخالف لسياسة الشحن أو الاسترجاع أو الدفع اللي المتجر معلنها.
 
-It is not a prompt list. It is a working folder: one skill file, four workflows, three reference
-files, one worked example, and a script that validates a product page against the field limits
-before you publish it.
+مجاني. استخدمه في متجرك وفي شغل عملائك.
 
 ---
 
-## The problem it solves
+## اللي بيعمله في ثلاث سطور
 
-An Arabic store owner writes the same four things over and over, badly, at 1 a.m.:
+1. تعبّي ملف المتجر مرة واحدة: السوق، اللهجة، مدة الشحن، سياسة الاسترجاع، طرق الدفع.
+2. تطلب القطعة اللي محتاجها بكلامك: «صفحة منتج للعطر الجديد»، «إعلانات سناب للحملة»، «خطة رمضان».
+3. يطلع المخرج على حقول سلة أو زد جاهزة، وكل رقم فيه مصدره ملف المتجر. ولو رقم ناقص يطلع مكانه `[أكمل]`، مش تخمين.
 
-- A product page that says "جودة عالية وسعر مناسب" and nothing a buyer can decide on.
-- Ad copy that gets rejected by Meta, or that promises a result the store cannot back.
-- WhatsApp replies written in a different tone every time, with the return policy guessed.
-- A Ramadan or White Friday plan that starts two weeks late.
-
-The cost is not the writing. The cost is the page that does not convert, the ad account that gets
-restricted, and the customer who leaves because nobody answered the "كم يوم الشحن؟" question
-straight.
-
-This pack turns that into a repeatable job: fill a store profile once, then ask for the piece you
-need. Every output is structured for the platform's actual fields, in the store's own dialect, with
-the claims limited to what the store can prove.
+لمنتجات كتير: أمر واحد يبني كل الصفحات، وملف CSV بيدخل على قالب الاستيراد، وتقرير مراجعة بعدد الحروف، ومعاينة HTML تشوفها قبل النشر.
 
 ---
 
-## What is inside
+## ليه ده مختلف: بيرفض الصفحة اللي توعد بحاجة المتجر مش واعدها
 
-| File | What it does |
-| --- | --- |
-| `SKILL.md` | The skill itself. Reads the task, picks the workflow, enforces the voice and the quality gates. |
-| `references/store-profile.md` | One page the owner fills once: store, market, dialect, policies, proof. Every output is built from it. |
-| `references/gulf-arabic.md` | Voice rules: Gulf vs Egyptian vs neutral, banned phrases, numbers, currency, how to write a claim without inventing one. |
-| `references/platform-specs.md` | Field-by-field limits and structures for Salla, Zid, Shopify, Meta, Snap, TikTok and WhatsApp, plus the policy checks that get ads rejected. |
-| `workflows/product-page.md` | Builds a full product page: title, subtitle, bullets, specs table, FAQ that answers objections, SEO fields, image alt text. |
-| `workflows/ad-copy.md` | Builds a test set of ads per platform: hooks, primary text, headline, CTA, plus a compliance pass. |
-| `workflows/whatsapp-replies.md` | Builds a reply library for the eight messages stores actually get, with escalation rules. |
-| `workflows/campaign-calendar.md` | Builds a four-week campaign plan for Ramadan, Eid, White Friday, National Day, with a daily content slot per channel. |
-| `examples/before-after.md` | One real worked example, start to finish, with the before text and the after text side by side. |
-| `examples/catalog.json` | A two-product catalogue file to run the batch builder on. |
-| `references/headline-formulas.md` | Twelve headline shapes for store copy, with a store example for each, and the rule that kills any title the page cannot back up. |
-| `references/review-rubric.md` | The eight-axis review: audience, idea, promise, proof, headline, structure, CTA, ethics, with a severity ladder and an edit rule. |
-| `scripts/build_product_page.py` | Takes a product JSON and outputs the Salla/Zid-ready fields, refusing to emit a page with missing specs, broken limits, or banned claims. |
-| `scripts/build_catalog.py` | Builds a whole catalogue in one run: a page per product, a CSV data sheet to paste into the Salla or Zid import template, a review document with character counts and missing facts, and a right-to-left preview page. |
-| `tests/test_pack.py` | The pack's own regression suite: the claim bands, the offer rules, the CSV export, the examples and 60 damaged input files. No packages, no network. |
-| `INSTALL.md` | How to load it in Claude Code, on claude.ai, and what breaks on the API. |
-| `LICENSE.md` | Plain-language terms: use it in your store and in client work, do not resell the pack itself. |
+أغلب أدوات الكتابة بتكتب وتخلّص. الوعد الغلط هو اللي بيكلّف المتجر: «شحن مجاني» والمتجر مش مجاني، «استرجاع 30 يوم» والسياسة 7، «الدفع عند الاستلام متاح» والمتجر قافله.
 
----
+عشان كده السياسات في ملف المنتج بتتكتب أرقام، والسكربت بيقارن الصفحة بيها قبل النشر:
 
-## What is different from the free skills and the $7 listings
-
-Most Arabic product-copy skills in the market today do one of two things: a writing framework with
-no platform fields, or a single-page generator that stops at the description. The paid ones on the
-marketplaces sit between $7 and $12 and mostly give you a page plus SEO tags.
-
-This pack is built for the work a store actually has every week:
-
-- **Fields, not prose.** The output lands in the fields Salla and Zid ask for, with their limits, not
-  in one long paragraph.
-- **A whole catalogue, not one product.** One command builds every page, an import sheet, a review
-  document and a preview you can look at before publishing.
-- **It refuses.** The script fails on a missing spec, a broken character limit, a duplicate title,
-  an undeclared policy promise, a discount with no declared offer, or a claim from its checked list.
-  It is a checklist, not a proofreader: a claim worded outside the list can still pass, so the writer
-  still reviews every claim against the store profile before publishing.
-- **Ads, WhatsApp and the season plan** are in the same pack, from the same store profile. In the
-  examples we compared while building it, none of them covered all four.
-- **Dialect is a rule, not a setting.** Gulf, Egyptian or plain MSA, one per deliverable, with the
-  phrases that make Arabic read like machine translation listed and banned.
-
-## Before / after
-
-**Before** (a real pattern, not a straw man):
-
-> عطر رجالي فاخر بثبات عالي ورائحة مميزة تدوم طويلاً. مناسب لجميع المناسبات. متوفر الآن بخصم
-> خاص لفترة محدودة. اطلب الآن!
-
-Nothing here answers a buyer's question. Which notes? How long does it last on skin? Is it original?
-Does it ship to Jeddah and in how many days? Can I pay cash on delivery? The only urgency is
-"لفترة محدودة", which every store writes, so it reads as noise.
-
-**After** (generated by `workflows/product-page.md`, then checked by the script):
-
-> **عطر عود كمبودي — 50 مل**
->
-> عود كمبودي بلمسة عنبر، ثبات 8–10 ساعات على البشرة، ويومين على الثوب. تركيز Extrait، مناسب
-> للمساء والمناسبات.
->
-> - عائلة العطر: خشبي شرقي (عود، عنبر، مسك أبيض)
-> - الثبات: 8–10 ساعات على البشرة، ويومين على الثوب
-> - التركيز: Extrait de Parfum، 50 مل
-> - الأنسب لـ: المساء، المناسبات، الشتاء
-> - البخّاخ: 0.1 مل لكل بخّة، نحو 600 بخّة في العبوة
->
-> **قبل ما تطلب:**
-> - أصلي 100% ومعه ضمان استرجاع 14 يوم حسب سياسة المتجر.
-> - الشحن داخل السعودية 2–4 أيام عمل، والخليج 5–8 أيام.
-> - الدفع عند الاستلام متاح، والدفع الإلكتروني مدى وتابي وتمارا.
->
-> **أسئلة يسألها العملاء:**
-> **هل هو أصلي؟** نعم، ويصلك معه فاتورة ضريبية وضمان استرجاع.
-> **كم يجلس على الثوب؟** يومين، وقد يزيد في الجو البارد.
-> **هل يناسب النهار؟** العود ثقيل للنهار في الصيف، والأفضل للمساء.
->
-> حقول SEO: عنوان 58 حرفاً، وصف ميتا 152 حرفاً، وكلمات البحث كما يكتبها العميل لا كما تكتبها
-> الشركة.
-
-Same product, same store. The second version answers the four questions that decide the sale, and
-every claim in it came from the store profile, not from imagination.
-
----
-
-## How to use it
-
-1. Open `references/store-profile.md`, fill it once, save it next to the pack. Ten minutes.
-2. Install the folder (see `INSTALL.md`).
-3. Ask for the piece you need in your own words: "صفحة منتج للعطر الجديد" or "نصوص إعلانات سناب
-   لحملة العطور".
-4. The skill asks only for what the profile does not already hold, then writes the piece.
-5. Run the QC block at the end of every output before you publish. For product pages, also run
-   `scripts/build_product_page.py` to catch field-length and missing-spec problems.
-
-```bash
-python3 scripts/build_product_page.py examples/perfume-product.json
+```json
+"policy_facts": {
+  "shipping_days": {"min": 2, "max": 4},
+  "return_days": 14,
+  "warranty_months": 6,
+  "cod": true
+}
 ```
 
-6. For a catalogue, run the batch builder and open the preview before publishing anything:
+لو الصفحة قالت إن الدفع عند الاستلام متاح والمتجر قال `cod: false`، السكربت مش بينشر:
+
+```
+--- فحص الصفحة ---
+خطأ: الصفحة بتقول الدفع عند الاستلام متاح، وpolicy_facts.cod = false — الصفحة بتوعد بحاجة المتجر مانعها
+
+النتيجة: ممنوع النشر — 1 خطأ.
+```
+
+ونفس الحكاية مع:
+
+| الوعد في الصفحة | اللي بيحصل |
+| --- | --- |
+| «شحن مجاني» أو «التوصيل علينا» من غير إعلان في سياسة المتجر | خطأ، والصفحة بتطلع ببانر «مسودة — لا تنشر» |
+| «استرجاع 30 يوم» والسياسة المعلنة 7 | خطأ، السكربت بيقول الفرق بالرقم |
+| «ضمان 6 شهور» من غير `warranty_months` | خطأ |
+| «شحن خلال يوم واحد» وأقل مدة معلنة يومين | خطأ |
+| «خصم 20%» من غير `offer` فيه سعر قبل وسعر بعد وتاريخ نهاية | خطأ |
+| «يعالج» أو «نتائج مضمونة» أو ادعاء طبي | خطأ |
+| حقل أطول من حد المنصة | خطأ |
+
+البانر «مسودة — لا تنشر» مش زينة: صفحة شكلها جاهز هي أسرع طريق لضمان مخترع يوصل لمتجر شغال.
+
+---
+
+## التركيب في دقيقة
+
+### مع Claude Code
 
 ```bash
+git clone https://github.com/instinctai05/store-copy-engine-ar.git
+cp -r store-copy-engine-ar ~/.claude/skills/ar-store-copy
+```
+
+اسم المجلد لازم يبقى `ar-store-copy` عشان يطابق `name` اللي جوه `SKILL.md`. بعدها افتح جلسة جديدة واطلب «صفحة منتج للعطر الجديد» من غير ما تسمّي السكيل.
+
+### على claude.ai
+
+```bash
+zip -r ar-store-copy.zip store-copy-engine-ar
+```
+
+بعدها: Settings → Features → Skills → ارفع الملف. محتاج خطة فيها تنفيذ كود.
+
+### مع أي وكيل تاني
+
+الحزمة نص عادي: وجّه الوكيل على `SKILL.md` وهو يقرأ الباقي من المسارات اللي جواه. لو الأداة مش بتقرأ ملفات، افتح `references/store-profile.md` والصقه في أول المحادثة بعد ما تعبّيه.
+
+تفاصيل كل سطح وإيه اللي بيتكسر فيه: [`INSTALL.md`](INSTALL.md).
+
+---
+
+## أول ٦٠ ثانية
+
+محتاج Python 3.8 أو أحدث، ومن غير أي مكتبات.
+
+```bash
+git clone https://github.com/instinctai05/store-copy-engine-ar.git
+cd store-copy-engine-ar
+
+# صفحة منتج واحدة من ملف جاهز
+python3 scripts/build_product_page.py examples/perfume-product.json
+
+# كتالوج كامل: صفحات + CSV + تقرير مراجعة + معاينة
 python3 scripts/build_catalog.py examples/catalog.json --out build
 open build/preview.html
-```
 
-7. Before you trust an edited script, run the pack's own tests. They are the claims this page makes,
-   checked:
-
-```bash
+# الحزمة بتختبر نفسها
 python3 tests/test_pack.py
 ```
 
-It prints `N/N cases passed` and exits 0 when the pack still behaves as documented. A failure names
-the case, so you know whether it is the claim bands, the offer rules, the CSV export or the examples
-that changed.
+الاختبارات بتطبع `97/97 cases passed` وبتخرج بـ 0. كود الخروج من السكربتات: `0` نظيف، `1` أخطاء محتوى تمنع النشر، `2` ملف الإدخال نفسه بايظ.
 
 ---
 
-## What it will not do
+## مثال كامل: من نص ميت لصفحة تبيع
 
-- It will not invent a price, a discount, a warranty, a delivery time, a certification or a
-  "معتمد من وزارة الصحة" line. If the profile does not hold it, the output leaves a visible
-  `[أكمل]` marker instead.
-- It will not write an ad that promises income, a medical outcome, or a result the store cannot
-  prove. Those are the lines that get accounts restricted.
-- It will not translate English copy word for word. Arabic store copy is written, not translated.
-- It will not let a page promise a policy the store has not declared. Free shipping, a return window
-  or a warranty is a store fact: the product file has to carry it under `policy_facts` as numbers
-  (shipping days, return days, warranty months, cash on delivery true or false), or under `policies`
-  as text it can read a number from, or the build fails. A page that says «الدفع عند الاستلام متاح»
-  when the store set `cod: false` does not build. A discount needs the same treatment: an `offer` with a before
-  price, an after price and an end date, or the page does not build.
-- It will not replace the owner's judgement on a claim. Strong words in an ordinary sentence are
-  printed as warnings to read, not blocks to obey, and a claim worded outside the checked list can
-  still pass. The list is a floor, not a ceiling.
+### المدخل
+
+```json
+{
+  "name": "عطر عود كمبودي 50 مل",
+  "bullets": ["عائلة العطر: خشبي شرقي — عود، عنبر، مسك أبيض"],
+  "specs": {"الحجم": "50 مل", "التركيز": "Extrait de Parfum"},
+  "price": "199",
+  "currency": "ر.س",
+  "policy_facts": {"shipping_days": {"min": 2, "max": 4}, "return_days": 14, "cod": true}
+}
+```
+
+### المخرج
+
+```markdown
+# عطر عود كمبودي 50 مل — ثبات من 8 إلى 10 ساعات
+
+عود كمبودي بلمسة عنبر ومسك أبيض، ثبات من 8 إلى 10 ساعات على البشرة ويومين على الثوب.
+تركيز Extrait de Parfum، عبوة 50 مل فيها نحو 600 بخّة.
+
+**السعر:** 199 ر.س
+
+- عائلة العطر: خشبي شرقي — عود كمبودي، عنبر، مسك أبيض
+- الثبات: من 8 إلى 10 ساعات على البشرة، ويومين على الثوب
+
+| المواصفة | القيمة |
+| --- | --- |
+| الحجم | 50 مل |
+| التركيز | Extrait de Parfum |
+
+**قبل ما تطلب:**
+- الشحن داخل السعودية من 2 إلى 4 أيام عمل.
+- الدفع عند الاستلام متاح.
+
+**أسئلة شائعة:**
+**هل هو أصلي؟** ...
+**كم يجلس على الثوب؟** ...
+
+حقول SEO: عنوان 38 حرفاً، وصف ميتا 153 حرفاً، وكلمات البحث كما يكتبها العميل.
+```
+
+الملف الكامل اللي المخرج ده طالع منه: [`examples/perfume-product.json`](examples/perfume-product.json). والمقارنة بين نص المتجر القديم والنص بعد المسار: [`examples/before-after.md`](examples/before-after.md).
 
 ---
 
-## محرّك محتوى المتجر — بالعربي
+## اللي جوه الحزمة
 
-حزمة سكيلز جاهزة لمتاجر سلة وزد وشوبيفاي. تكتب وتراجع أربعة أشياء يدفع المتجر مقابلها كل أسبوع:
-صفحة المنتج، ونصوص الإعلانات، وردود الواتساب، وخطة المواسم.
+| الملف | بيعمل إيه |
+| --- | --- |
+| `SKILL.md` | السكيل نفسه: يقرأ الطلب، يختار المسار، ويفرض النبرة وفحوص الجودة |
+| `references/store-profile.md` | صفحة واحدة تعبّيها مرة: المتجر، السوق، اللهجة، السياسات، الأدلة |
+| `references/gulf-arabic.md` | قواعد النبرة: خليجي أو مصري أو فصحى مبسطة، والكلمات الممنوعة، والأرقام والعملة |
+| `references/platform-specs.md` | حدود الحقول في سلة وزد وشوبيفاي وميتا وسناب وتيك توك وواتساب |
+| `references/headline-formulas.md` | اثنتا عشرة صيغة عنوان، ولكل واحدة مثال |
+| `references/review-rubric.md` | تقييم بثمانية محاور وسلم خطورة وقاعدة تحرير |
+| `workflows/product-page.md` | صفحة منتج كاملة: عنوان، وصف، نقاط، جدول مواصفات، أسئلة شائعة، SEO، نص بديل للصور |
+| `workflows/ad-copy.md` | مجموعة إعلانات لكل منصة: hooks، نص أساسي، عنوان، CTA، وفحص سياسات |
+| `workflows/whatsapp-replies.md` | مكتبة ردود للمواقف الثمانية اللي المتجر بيستقبلها فعلاً |
+| `workflows/campaign-calendar.md` | خطة أربعة أسابيع لرمضان والجمعة البيضاء واليوم الوطني |
+| `scripts/build_product_page.py` | يبني صفحة واحدة ويوقف لو فيها خطأ |
+| `scripts/build_catalog.py` | يبني كتالوج كامل: صفحات، CSV، تقرير مراجعة، معاينة HTML |
+| `tests/test_pack.py` | اختبارات الحزمة: 97 حالة من غير مكتبات ولا إنترنت |
 
-**المشكلة:** صاحب المتجر يكتب نفس الأربعة أشياء كل أسبوع، متأخراً وعلى عجل: صفحة منتج ما فيها
-معلومة واحدة تساعد العميل يقرر، وإعلان يترفض أو يوعد بشيء المتجر ما يقدر يثبته، وردود واتساب كل
-مرة بنبرة مختلفة وسياسة الاسترجاع مخمّنة، وخطة رمضان تبدأ بعد ما يبدأ الموسم.
+---
 
-**الحل:** تعبّي ملف المتجر مرة واحدة، بعدها تطلب القطعة اللي تحتاجها. كل مخرج يطلع منظّم على حقول
-المنصة نفسها، بلهجة المتجر، وبحدود ما يقدر المتجر يثبته فقط.
+## اللي الحزمة ما تعمله
 
-**اللي داخل الحزمة:**
+- **ما تخترعش رقم.** سعر، خصم، ضمان، مدة شحن، شهادة، «أصلي» — كل واحد لازم يكون في ملف المتجر أو في رسالة صاحب المتجر، وإلا يطلع `[أكمل]`.
+- **الفحص سقف مش أرضية.** كلمة ادعاء مكتوبة بغير الكلمات اللي في القائمة ممكن تعدي: مقارنة ببراند بالاسم، أو «الدكتور نصحه بيها». القائمة بتمنع الغلط الشائع، مش كل غلط.
+- **مدة الشحن المكتوبة كمدى مش بتتقارن.** «شحن 2–4 أيام» في الصفحة وسياسة معلنة 5–9 أيام بتعدي من غير اعتراض. اللي بيتقارن: «نفس اليوم» و«يوم واحد»، والشحن المجاني، ومدة الاسترجاع، ومدة الضمان، والدفع عند الاستلام، والخصم من غير عرض.
+- **التحذيرات محتاجة حد يقراها.** في فرق بين خطأ بيوقف النشر وتحذير بيطبع للقراءة: «الأول في السعودية» و«أكتر من 5000 عميل» تحذيرات، مش أوامر.
+- **الإعلانات والواتساب وخطة المواسم مفيش لها فاحص آلي.** دي مخرجات نصية بتتراجع بالعين. الفاحص الوحيد الآلي هو صفحة المنتج والكتالوج.
+- **ملف CSV مش قالب جاهز للرفع.** أعمدة بأسماء الحقول الشائعة. افتح قالب الاستيراد الحالي من لوحة سلة أو زد وطابق الأعمدة قبل الرفع.
+- **ما بتترجمش.** النص الإنجليزي بيتكتب عربي من الأول للعميل العربي، مش ترجمة حرفية.
+- **ما تعرفش متجرك.** هي بتقارن النص باللي كتبته أنت في ملف المتجر. لو الملف غلط، الفحص بيمرر الغلط.
 
-- `SKILL.md` — السكيل نفسه: يقرأ الطلب، يختار مسار العمل، ويفرض النبرة وفحوص الجودة.
-- `references/store-profile.md` — صفحة واحدة تعبّيها مرة: المتجر، السوق، اللهجة، السياسات، الأدلة.
-- `references/gulf-arabic.md` — قواعد النبرة: خليجي أو مصري أو فصحى مبسّطة، والكلمات الممنوعة،
-  والأرقام والعملة، وكيف تكتب ادعاء بدون ما تخترع رقم.
-- `references/platform-specs.md` — حدود الحقول في سلة وزد وشوبيفاي وميتا وسناب وتيك توك وواتساب،
-  وفحوص السياسات اللي تسبب رفض الإعلانات.
-- `workflows/` — أربعة مسارات: صفحة منتج، إعلانات، ردود واتساب، تقويم حملة موسمية.
-- `examples/before-after.md` — مثال كامل من الأول للآخر: النص قبل وبعد.
-- `scripts/build_product_page.py` — يأخذ ملف المنتج ويطلع حقول سلة/زد جاهزة، ويرفض يطلع صفحة
-  ناقصة المواصفات أو متجاوزة الحدود أو فيها ادعاء ممنوع.
-- `scripts/build_catalog.py` — يبني كتالوج كامل بأمر واحد: صفحة لكل منتج، وملف CSV بيفضى في قالب الاستيراد بتاع سلة أو زد،
-  وتقرير مراجعة بعدد الحروف والحقائق الناقصة، ومعاينة HTML بالعربي تشوفها قبل النشر.
-- `references/headline-formulas.md` — اثنتا عشرة صيغة عنوان، ولكل واحدة مثال من متجر.
-- `references/review-rubric.md` — تقرير التقييم بثمانية محاور وسلم خطورة وقاعدة تحرير.
+---
 
-**طريقة الاستخدام:** عبّي ملف المتجر، ثبّت المجلد، اطلب القطعة اللي تحتاجها بكلماتك، راجع فحص
-الجودة في آخر كل مخرج قبل النشر.
+## الرخصة
 
-**اللي ما تعمله الحزمة:** ما تخترع سعر ولا خصم ولا ضمان ولا مدة شحن، وما تكتب إعلان يوعد بدخل أو
-نتيجة طبية، وما تترجم النص الإنجليزي حرفياً — النص العربي يُكتب ما يُترجم.
+مجاني للاستخدام في متجرك وفي شغل عملائك، وتعدّل فيه زي ما تحب. اللي مش مسموح: تبيعه أو تحطه جوه باكدج أو كورس بتبيعه، أو تنسب تأليفه لنفسك. التفاصيل: [`LICENSE.md`](LICENSE.md).
+
+---
+
+# English
+
+A free skill pack for Arabic e-commerce stores on Salla, Zid and Shopify. It writes the four things a store needs every week (product pages, ad copy, WhatsApp replies, a seasonal campaign plan) in the store's own dialect and inside the platform's real field limits, and it refuses to ship a page whose promises contradict the store's declared shipping, return or payment policy.
+
+## What it does, in three lines
+
+1. You fill the store profile once: market, dialect, shipping days, return policy, payment methods.
+2. You ask for the piece you need in your own words, in Arabic.
+3. You get the Salla/Zid field set, every number traceable to the profile, and a visible `[أكمل]` marker where a fact is missing instead of a guess.
+
+## Install
+
+```bash
+git clone https://github.com/instinctai05/store-copy-engine-ar.git
+cp -r store-copy-engine-ar ~/.claude/skills/ar-store-copy
+```
+
+Keep the folder name `ar-store-copy`: it has to match `name` in `SKILL.md`. On claude.ai, zip the folder and upload it under Settings → Features → Skills. Per-surface caveats are in [`INSTALL.md`](INSTALL.md).
+
+## 60-second quickstart
+
+```bash
+cd store-copy-engine-ar
+python3 scripts/build_product_page.py examples/perfume-product.json
+python3 scripts/build_catalog.py examples/catalog.json --out build
+python3 tests/test_pack.py     # 97/97 cases passed
+```
+
+Python 3.8+, standard library only, no network. Exit codes: `0` clean, `1` content errors that block publishing, `2` the input file itself is broken.
+
+## What it refuses
+
+Policies in the product file are numbers (`policy_facts`), and the build compares the page against them:
+
+```json
+"policy_facts": {"shipping_days": {"min": 2, "max": 4}, "return_days": 14, "cod": true}
+```
+
+A page that says cash on delivery is available when the store set `cod: false` does not build, and comes out under a "draft, do not publish" banner:
+
+```
+خطأ: الصفحة بتقول الدفع عند الاستلام متاح، وpolicy_facts.cod = false — الصفحة بتوعد بحاجة المتجر مانعها
+النتيجة: ممنوع النشر — 1 خطأ.
+```
+
+The same applies to an undeclared free-shipping promise, a return or warranty window that disagrees with the declared number, a one-day delivery promise against a two-day minimum, a discount with no `offer` (before price, after price, end date), medical or guaranteed-result claims, and any field over the platform limit.
+
+## What it does not do
+
+- It does not invent a price, a warranty, a delivery time or a certification.
+- The claim list is a floor, not a ceiling: a claim worded outside the list can pass.
+- A shipping window written as a range (2–4 days against a declared 5–9) is not compared today.
+- Ad copy, WhatsApp replies and the season plan have no automated checker; they are reviewed by eye.
+- The CSV export is a data sheet, not the platform's import template; map the columns first.
+
+## License
+
+Free to use in your own store and in client work, free to edit. Do not resell it or ship it inside a paid bundle or course, and do not claim authorship. Full text in [`LICENSE.md`](LICENSE.md).
