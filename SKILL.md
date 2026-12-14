@@ -93,6 +93,12 @@ When `policy_facts` is present it is the only source of truth, and the page is c
 `policies` (the readable text) can stay next to it for the owner and the buyer. What changes is that
 the numbers decide, not the wording.
 
+- `free_shipping_over`: `null` means the store never ships free; `0` means always free; a number means
+  the page has to state that number in the same sentence as the promise.
+- Every topic the page mentions needs its own key here or its own line in `policies`. An empty
+  `policy_facts` covers nothing.
+- A year is 12 months, so «ضمان سنة» matches `warranty_months: 12`.
+
 **Older files still work, but not silently.** Without `policy_facts` the checker reads the free text
 in `policies`. When the page states a duration and the policy text holds no number for it, or the
 page talks about cash on delivery and the policy text does not say متاح or غير متاح, the page is
@@ -176,7 +182,7 @@ Every deliverable ends with this block, filled in honestly:
 [ ] كل رقم في النص مصدره ملف المتجر أو رسالة صاحب المتجر
 [ ] كل حقل داخل حدود المنصة (من platform-specs.md)
 [ ] اللهجة واحدة من أول سطر لآخره
-[ ] الاعتراضات الأساسية متغطية: السعر، الشحن، الأصلي، الاسترجاع
+[ ] الاعتراضات الأساسية متغطية: السعر، الشحن، الاسترجاع، و«الأصلي» لو المنتج مما يتقلد
 [ ] لا ادعاء ممنوع: دخل، نتيجة طبية، ضمان غير موجود
 ```
 
