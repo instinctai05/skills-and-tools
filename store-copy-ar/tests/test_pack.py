@@ -562,6 +562,63 @@ for label, phrase, mixed in [("tban", "مش هتلف، وأوضتك تبان م�
     _, _, err = run([PAGE, "--check", write(product, "dialect-" + label)])
     case("dialect %s" % label, ("لهجة مختلطة" in err) == mixed, "")
 
+# 21. a number written inside the copy is checked against the store file.
+#     A page that says "السعر 99 ريال" while the price field says 199 passes the
+#     cart 199, so the sentence is promising a price the customer never pays.
+def price_in_copy(label, bullet, want, price=None, facts=None, offer=None):
+    product = copy.deepcopy(BASE)
+    product["bullets"] = [bullet]
+    if price is not None:
+        product["price"] = price
+    if facts:
+        product["policy_facts"] = dict(product.get("policy_facts") or {}, **facts)
+    if offer:
+        product["offer"] = offer
+    code, _, err = run([PAGE, "--check", write(product, "copy-" + label)])
+    case("copy price %-18s rc=%d" % (label, want), code == want,
+         (err.strip().splitlines() or [""])[-1][:80])
+    return err
+
+
+price_in_copy("mismatch", "السعر 99 ريال بس", 1)
+price_in_copy("match", "السعر 199 ريال بس", 0)
+price_in_copy("keyword-only", "السعر: 99", 1)
+price_in_copy("thousands-match", "السعر 1,299 ريال بس", 0, price="1,299")
+price_in_copy("arabic-digits", "السعر ١٩٩ ريال بس", 0, price="١٩٩ ر.س")
+price_in_copy("old-price-in-offer", "كان بـ249 ريال قبل العرض", 0,
+              offer={"original_price": "249", "now_price": "199", "ends": future})
+err = price_in_copy("free-ship-limit", "الشحن مجاني فوق 1000 ريال", 1,
+                    facts={"free_shipping_over": 200})
+case("copy price free-ship limit is not read as a price",
+     "سعر مكتوب في النص" not in err, err.strip()[:80])
+
+# 21b. the two policy windows the same rule covers: shipping speed and returns
+def window_in_copy(label, bullet, want):
+    product = copy.deepcopy(BASE)
+    product["bullets"] = [bullet]
+    code, _, err = run([PAGE, "--check", write(product, "win-" + label)])
+    case("copy window %-16s rc=%d" % (label, want), code == want,
+         (err.strip().splitlines() or [""])[-1][:80])
+
+
+window_in_copy("ship-faster", "يوصل في 1 إلى 2 يوم", 1)
+window_in_copy("ship-inside", "يوصل في 3 إلى 4 أيام", 0)
+window_in_copy("return-longer", "ترجعه خلال 30 يوم", 1)
+window_in_copy("return-same", "ترجعه خلال 14 يوم", 0)
+
+# 21c. the catalogue path checks the same numbers
+def catalog_copy(label, bullet, want):
+    data = copy.deepcopy(CAT)
+    data["products"][0]["price"] = "199"
+    data["products"][0]["bullets"] = [bullet]
+    code, _, err = run([CATALOG, write(data, "cat-" + label), "--out", os.path.join(WORK, "cat-" + label)])
+    case("catalog copy %-13s rc=%d" % (label, want), code == want,
+         (err.strip().splitlines() or [""])[-1][:80])
+
+
+catalog_copy("price-mismatch", "السعر 99 ريال بس", 1)
+catalog_copy("price-match", "السعر 199 ريال بس", 0)
+
 # report
 failed = [name for name, ok, _ in results if not ok]
 for name, ok, detail in results:
