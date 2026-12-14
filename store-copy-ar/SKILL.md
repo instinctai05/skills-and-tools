@@ -1,6 +1,6 @@
 ---
 name: ar-store-copy
-description: Writes and checks Arabic e-commerce content for Salla, Zid and Shopify stores - product pages, Meta/Snap/TikTok ad copy, WhatsApp customer replies, and Ramadan/White Friday campaign calendars - in the store's own dialect, and builds a whole catalogue at once with an import sheet, a review document and a preview page. Use when the user mentions an Arabic online store, سلة, زد, a product description in Arabic, وصف منتج, Arabic ad copy, نصوص إعلانات, WhatsApp order replies, ردود العملاء, a seasonal campaign plan, or asks to write listings for a catalogue.
+description: Writes and checks Arabic store copy for Salla, Zid and Shopify: product pages, ad copy, WhatsApp replies, campaign plans, in the store's dialect, and refuses claims the store's policy does not back.
 ---
 
 # Arabic Store Copy / محتوى المتجر العربي
