@@ -57,8 +57,8 @@
 ### مع Claude Code
 
 ```bash
-git clone https://github.com/instinctai05/store-copy-engine-ar.git
-cp -r store-copy-engine-ar ~/.claude/skills/ar-store-copy
+git clone https://github.com/instinctai05/skills-and-tools.git
+cp -r skills-and-tools/store-copy-ar ~/.claude/skills/ar-store-copy
 ```
 
 اسم المجلد لازم يبقى `ar-store-copy` عشان يطابق `name` اللي جوه `SKILL.md`. بعدها افتح جلسة جديدة واطلب «صفحة منتج للعطر الجديد» من غير ما تسمّي السكيل.
@@ -66,7 +66,7 @@ cp -r store-copy-engine-ar ~/.claude/skills/ar-store-copy
 ### على claude.ai
 
 ```bash
-zip -r ar-store-copy.zip store-copy-engine-ar
+cp -r skills-and-tools/store-copy-ar ar-store-copy && zip -r ar-store-copy.zip ar-store-copy
 ```
 
 بعدها: Settings → Features → Skills → ارفع الملف. محتاج خطة فيها تنفيذ كود.
@@ -84,8 +84,8 @@ zip -r ar-store-copy.zip store-copy-engine-ar
 محتاج Python 3.8 أو أحدث، ومن غير أي مكتبات.
 
 ```bash
-git clone https://github.com/instinctai05/store-copy-engine-ar.git
-cd store-copy-engine-ar
+git clone https://github.com/instinctai05/skills-and-tools.git
+cd skills-and-tools/store-copy-ar
 
 # صفحة منتج واحدة من ملف جاهز
 python3 scripts/build_product_page.py examples/perfume-product.json
@@ -106,43 +106,78 @@ python3 tests/test_pack.py
 
 ### المدخل
 
-```json
-{
-  "name": "عطر عود كمبودي 50 مل",
-  "bullets": ["عائلة العطر: خشبي شرقي — عود، عنبر، مسك أبيض"],
-  "specs": {"الحجم": "50 مل", "التركيز": "Extrait de Parfum"},
-  "price": "199",
-  "currency": "ر.س",
-  "policy_facts": {"shipping_days": {"min": 2, "max": 4}, "return_days": 14, "cod": true}
-}
+الملف الكامل [`examples/perfume-product.json`](examples/perfume-product.json) فيه بيانات المنتج وسياسات المتجر اللي الفحص بيقارن بيها.
+
+```bash
+python3 scripts/build_product_page.py examples/perfume-product.json
 ```
 
 ### المخرج
 
-ده اللي بيطبعه السكربت بالحرف، بعد ما بيتشيك على الحدود والسياسات:
+ده اللي السكربت بيطبعه بالحرف، منسوخ من تشغيل حقيقي مش مكتوب بإيد:
 
-#### عطر عود كمبودي 50 مل — ثبات من 8 إلى 10 ساعات
+```text
+النتيجة: الصفحة جاهزة (راجع التنبيهات).
+# عطر عود كمبودي 50 مل — ثبات من 8 إلى 10 ساعات
 
-عود كمبودي بلمسة عنبر ومسك أبيض، ثبات من 8 إلى 10 ساعات على البشرة ويومين على الثوب. تركيز Extrait de Parfum، عبوة 50 مل فيها نحو 600 بخّة.
+عود كمبودي بلمسة عنبر ومسك أبيض، ثبات من 8 إلى 10 ساعات على البشرة ويومين على الثوب. تركيز Extrait de Parfum، عبوة 50 مل فيها نحو 600 بخّة، ومعه فاتورة ضريبية وضمان استرجاع 14 يوم حسب سياسة المتجر.
 
 **السعر:** 199 ر.س
 
-- عائلة العطر: خشبي شرقي، عود كمبودي، عنبر، مسك أبيض
+ريحة تثبت على الثوب ليومين، وتبدأ هادئة ثم تفتح على العود بعد نصف ساعة.
+
+- عائلة العطر: خشبي شرقي — عود كمبودي، عنبر، مسك أبيض
 - الثبات: من 8 إلى 10 ساعات على البشرة، ويومين على الثوب
+- التركيز: Extrait de Parfum، 50 مل، نحو 600 بخّة في العبوة
+- الأنسب لـ: المساء والمناسبات، والجو البارد أكثر من الصيف
 
 | المواصفة | القيمة |
 | --- | --- |
 | الحجم | 50 مل |
 | التركيز | Extrait de Parfum |
-| ما في العلبة | العبوة 50 مل وعلبة هدية |
+| العائلة العطرية | خشبي شرقي (Woody Oriental) |
+| المقدمة | برغموت، فلفل وردي |
+| القلب | عود كمبودي، ورد |
+| القاعدة | عنبر، مسك أبيض، خشب الصندل |
+| ما في العلبة | العبوة 50 مل + علبة هدية |
 
-**قبل ما تطلب:** الشحن داخل السعودية من 2 إلى 4 أيام عمل، والدفع عند الاستلام متاح.
+**قبل ما تطلب:**
+- الشحن داخل السعودية من 2 إلى 4 أيام عمل، والخليج من 5 إلى 8 أيام.
+- الدفع: مدى، تابي، تمارا، Apple Pay، والدفع عند الاستلام.
+- أصلي ومعه فاتورة ضريبية وضمان استرجاع 14 يوم.
 
-**أسئلة شائعة:** هل هو أصلي؟ كم يجلس على الثوب؟ يناسب النهار؟
+**أسئلة شائعة:**
 
-حقول SEO: عنوان 38 حرفاً، ووصف ميتا 153 حرفاً، وكلمات البحث كما يكتبها العميل لا كما تكتبها الشركة.
+**هل هو أصلي؟**
+نعم، ويصلك معه فاتورة ضريبية وضمان استرجاع 14 يوم حسب سياسة المتجر.
 
-الملف الكامل اللي المخرج ده طالع منه: [`examples/perfume-product.json`](examples/perfume-product.json). والمقارنة بين نص المتجر القديم والنص بعد المسار: [`examples/before-after.md`](examples/before-after.md).
+**كم يجلس على الثوب؟**
+يومين في الجو العادي، وقد يزيد في الجو البارد.
+
+**يناسب النهار؟**
+العود ثقيل للنهار في الصيف. الأفضل للمساء والمناسبات، وبخّة واحدة تكفي للنهار في الشتاء.
+
+**إذا ما عجبني؟**
+ترجعه خلال 14 يوم بشرط أن يكون مغلقاً أو مستخدماً استخداماً بسيطاً، وشحن الإرجاع على المتجر.
+
+---
+**حقول SEO**
+- عنوان الصفحة: عطر عود كمبودي 50 مل — ثبات يومين على الثوب
+- وصف ميتا: عطر عود كمبودي بتركيز Extrait، ثبات من 8 إلى 10 ساعات على البشرة ويومين على الثوب، عبوة 50 مل، مع ضمان استرجاع 14 يوم وشحن من 2 إلى 4 أيام داخل السعودية.
+- كلمات البحث: عطر عود, عود كمبودي, عطر رجالي ثابت, عطر للمناسبات, عطر عود 50 مل
+- ALT الصورة الرئيسية: عطر عود كمبودي 50 مل بغطاء ذهبي على خلفية خشبية داكنة
+```
+
+ولما تشغّل الكتالوج كامل، `python3 scripts/build_catalog.py examples/catalog.json --out build`، بيطبع:
+
+```text
+منتجات: 2 · أخطاء: 0 · تنبيهات: 0
+جاهز في build/: pages/ , products_for_import.csv , listings.md , preview.html
+```
+
+و`python3 tests/test_pack.py` بيطبع `149/149 cases passed`.
+
+والمقارنة بين نص المتجر القديم والنص بعد المسار: [`examples/before-after.md`](examples/before-after.md).
 
 ---
 
@@ -198,8 +233,8 @@ A free skill pack for Arabic e-commerce stores on Salla, Zid and Shopify. It wri
 ## Install
 
 ```bash
-git clone https://github.com/instinctai05/store-copy-engine-ar.git
-cp -r store-copy-engine-ar ~/.claude/skills/ar-store-copy
+git clone https://github.com/instinctai05/skills-and-tools.git
+cp -r skills-and-tools/store-copy-ar ~/.claude/skills/ar-store-copy
 ```
 
 Keep the folder name `ar-store-copy`: it has to match `name` in `SKILL.md`. On claude.ai, zip the folder and upload it under Settings → Features → Skills. Per-surface caveats are in [`INSTALL.md`](INSTALL.md).
@@ -207,7 +242,7 @@ Keep the folder name `ar-store-copy`: it has to match `name` in `SKILL.md`. On c
 ## 60-second quickstart
 
 ```bash
-cd store-copy-engine-ar
+cd skills-and-tools/store-copy-ar
 python3 scripts/build_product_page.py examples/perfume-product.json
 python3 scripts/build_catalog.py examples/catalog.json --out build
 python3 tests/test_pack.py     # 149/149 cases passed
