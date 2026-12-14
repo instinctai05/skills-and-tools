@@ -34,7 +34,7 @@
 لو الصفحة قالت إن الدفع عند الاستلام متاح والمتجر قال `cod: false`، السكربت مش بينشر، وبيقف بسطر واحد يقول المشكلة:
 
 > **النتيجة: ممنوع النشر — خطأ واحد.**
-> الصفحة بتقول الدفع عند الاستلام متاح، و`policy_facts.cod = false`، يعني الصفحة بتوعد بحاجة المتجر مانعها.
+> الصفحة بتذكر الدفع عند الاستلام كأنه متاح، والمتجر كاتب إنه غير متاح.
 
 ونفس الحكاية مع:
 
@@ -98,7 +98,7 @@ open build/preview.html
 python3 tests/test_pack.py
 ```
 
-الاختبارات بتطبع `97/97 cases passed` وبتخرج بـ 0. كود الخروج من السكربتات: `0` نظيف، `1` أخطاء محتوى تمنع النشر، `2` ملف الإدخال نفسه بايظ.
+الاختبارات بتطبع `149/149 cases passed` وبتخرج بـ 0. كود الخروج من السكربتات: `0` نظيف، `1` أخطاء محتوى تمنع النشر، `2` ملف الإدخال نفسه بايظ.
 
 ---
 
@@ -162,7 +162,7 @@ python3 tests/test_pack.py
 | `workflows/campaign-calendar.md` | خطة أربعة أسابيع لرمضان والجمعة البيضاء واليوم الوطني |
 | `scripts/build_product_page.py` | يبني صفحة واحدة ويوقف لو فيها خطأ |
 | `scripts/build_catalog.py` | يبني كتالوج كامل: صفحات، CSV، تقرير مراجعة، معاينة HTML |
-| `tests/test_pack.py` | اختبارات الحزمة: 97 حالة من غير مكتبات ولا إنترنت |
+| `tests/test_pack.py` | اختبارات الحزمة: 149 حالة من غير مكتبات ولا إنترنت |
 
 ---
 
@@ -170,7 +170,7 @@ python3 tests/test_pack.py
 
 - **ما تخترعش رقم.** سعر، خصم، ضمان، مدة شحن، شهادة، «أصلي» — كل واحد لازم يكون في ملف المتجر أو في رسالة صاحب المتجر، وإلا يطلع `[أكمل]`.
 - **الفحص سقف مش أرضية.** كلمة ادعاء مكتوبة بغير الكلمات اللي في القائمة ممكن تعدي: مقارنة ببراند بالاسم، أو «الدكتور نصحه بيها». القائمة بتمنع الغلط الشائع، مش كل غلط.
-- **مدة الشحن المكتوبة كمدى مش بتتقارن.** «شحن 2–4 أيام» في الصفحة وسياسة معلنة 5–9 أيام بتعدي من غير اعتراض. اللي بيتقارن: «نفس اليوم» و«يوم واحد»، والشحن المجاني، ومدة الاسترجاع، ومدة الضمان، والدفع عند الاستلام، والخصم من غير عرض.
+- **مدة الشحن بتتقارن بالمدى، بس بالحد الأقل.** «شحن 2–4 أيام» في الصفحة وسياسة معلنة 5–9 أيام بتترفض، لأن أسرع مدة في الصفحة أسرع من أسرع مدة معلنة. أما «3–4 أيام» مع سياسة 2–5 فبتعدي، لأن أبطأ مدة في الصفحة جوه المدى.
 - **التحذيرات محتاجة حد يقراها.** في فرق بين خطأ بيوقف النشر وتحذير بيطبع للقراءة: «الأول في السعودية» و«أكتر من 5000 عميل» تحذيرات، مش أوامر.
 - **الإعلانات والواتساب وخطة المواسم مفيش لها فاحص آلي.** دي مخرجات نصية بتتراجع بالعين. الفاحص الوحيد الآلي هو صفحة المنتج والكتالوج.
 - **ملف CSV مش قالب جاهز للرفع.** أعمدة بأسماء الحقول الشائعة. افتح قالب الاستيراد الحالي من لوحة سلة أو زد وطابق الأعمدة قبل الرفع.
@@ -210,7 +210,7 @@ Keep the folder name `ar-store-copy`: it has to match `name` in `SKILL.md`. On c
 cd store-copy-engine-ar
 python3 scripts/build_product_page.py examples/perfume-product.json
 python3 scripts/build_catalog.py examples/catalog.json --out build
-python3 tests/test_pack.py     # 97/97 cases passed
+python3 tests/test_pack.py     # 149/149 cases passed
 ```
 
 Python 3.8+, standard library only, no network. Exit codes: `0` clean, `1` content errors that block publishing, `2` the input file itself is broken.
@@ -223,7 +223,7 @@ Policies in the product file are numbers (`policy_facts`), and the build compare
 "policy_facts": {"shipping_days": {"min": 2, "max": 4}, "return_days": 14, "cod": true}
 ```
 
-A page that says cash on delivery is available when the store set `cod: false` does not build. The build stops with one line naming the contradiction (`policy_facts.cod = false`), and the page comes out under a "draft, do not publish" banner.
+A page that says cash on delivery is available when the store set `cod: false` does not build. The build stops with one line naming the contradiction, and the page comes out under a "draft, do not publish" banner.
 
 The same applies to an undeclared free-shipping promise, a return or warranty window that disagrees with the declared number, a one-day delivery promise against a two-day minimum, a discount with no `offer` (before price, after price, end date), medical or guaranteed-result claims, and any field over the platform limit.
 
@@ -231,7 +231,7 @@ The same applies to an undeclared free-shipping promise, a return or warranty wi
 
 - It does not invent a price, a warranty, a delivery time or a certification.
 - The claim list is a floor, not a ceiling: a claim worded outside the list can pass.
-- A shipping window written as a range (2–4 days against a declared 5–9) is not compared today.
+- A shipping window is compared on its fastest end: 2–4 days against a declared 5–9 is refused, while 3–4 days against a declared 2–5 passes.
 - Ad copy, WhatsApp replies and the season plan have no automated checker; they are reviewed by eye.
 - The CSV export is a data sheet, not the platform's import template; map the columns first.
 
