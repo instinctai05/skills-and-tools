@@ -10,7 +10,7 @@
 
 1. تعبّي ملف المتجر مرة واحدة: السوق، اللهجة، مدة الشحن، سياسة الاسترجاع، طرق الدفع.
 2. تطلب القطعة اللي محتاجها بكلامك: «صفحة منتج للعطر الجديد»، «إعلانات سناب للحملة»، «خطة رمضان».
-3. يطلع المخرج على حقول سلة أو زد جاهزة، وكل رقم مكتوب في ملف المتجر بيوصل زي ما هو. الفحص بيقارن الشحن والاسترجاع والدفع بالسياسة المعلنة، لكن رقم زي «ثبات 30 ساعة» أو سعر مكتوب جوه نص الوصف مش بيتربط بحقل في الملف، فاقرا المخرج بعينك قبل النشر. ولو رقم ناقص يطلع مكانه `[أكمل]`، مش تخمين.
+3. يطلع المخرج على حقول سلة أو زد جاهزة، وكل رقم مكتوب في ملف المتجر بيوصل زي ما هو. الفحص بيقارن السعر المكتوب في النص بسعر المنتج، ونسبة الخصم بالعرض، ومدة الشحن والاسترجاع والضمان بالسياسة المعلنة. اللي مش بيتقارن: أرقام الأداء زي «ثبات 30 ساعة» أو «بطارية 2000 مللي»، دي بتعدي زي ما هي، فاقرا المخرج بعينك قبل النشر. ولو رقم ناقص يطلع مكانه `[أكمل]`، مش تخمين.
 
 لمنتجات كتير: أمر واحد يبني كل الصفحات، وملف CSV بيدخل على قالب الاستيراد، وتقرير مراجعة بعدد الحروف، ومعاينة HTML تشوفها قبل النشر.
 
@@ -98,7 +98,7 @@ open build/preview.html
 python3 tests/test_pack.py
 ```
 
-الاختبارات بتطبع `149/149 cases passed` وبتخرج بـ 0. كود الخروج من السكربتات: `0` نظيف، `1` أخطاء محتوى تمنع النشر، `2` ملف الإدخال نفسه بايظ.
+الاختبارات بتطبع `163/163 cases passed` وبتخرج بـ 0. كود الخروج من السكربتات: `0` نظيف، `1` أخطاء محتوى تمنع النشر، `2` ملف الإدخال نفسه بايظ.
 
 ---
 
@@ -175,7 +175,7 @@ python3 scripts/build_product_page.py examples/perfume-product.json
 جاهز في build/: pages/ , products_for_import.csv , listings.md , preview.html
 ```
 
-و`python3 tests/test_pack.py` بيطبع `149/149 cases passed`.
+و`python3 tests/test_pack.py` بيطبع `163/163 cases passed`.
 
 والمقارنة بين نص المتجر القديم والنص بعد المسار: [`examples/before-after.md`](examples/before-after.md).
 
@@ -197,13 +197,14 @@ python3 scripts/build_product_page.py examples/perfume-product.json
 | `workflows/campaign-calendar.md` | خطة أربعة أسابيع لرمضان والجمعة البيضاء واليوم الوطني |
 | `scripts/build_product_page.py` | يبني صفحة واحدة ويوقف لو فيها خطأ |
 | `scripts/build_catalog.py` | يبني كتالوج كامل: صفحات، CSV، تقرير مراجعة، معاينة HTML |
-| `tests/test_pack.py` | اختبارات الحزمة: 149 حالة من غير مكتبات ولا إنترنت |
+| `tests/test_pack.py` | اختبارات الحزمة: 163 حالة من غير مكتبات ولا إنترنت |
 
 ---
 
 ## اللي الحزمة ما تعمله
 
 - **ما تخترعش رقم.** سعر، خصم، ضمان، مدة شحن، شهادة، «أصلي» — كل واحد لازم يكون في ملف المتجر أو في رسالة صاحب المتجر، وإلا يطلع `[أكمل]`.
+- **خمسة أرقام بس بيتقارنوا آلياً:** السعر المكتوب في النص مقابل `price`، وسعر قبل العرض مقابل `offer`، ونسبة الخصم مقابل سعري العرض، ومدة الشحن (وبس لو أسرع من المعلن)، ومدة الاسترجاع والضمان. أي رقم تاني زي «ثبات 30 ساعة» أو «بطارية 2000 مللي» مش مربوط بحقل، فبيعدي ولو غلط.
 - **الفحص سقف مش أرضية.** كلمة ادعاء مكتوبة بغير الكلمات اللي في القائمة ممكن تعدي: مقارنة ببراند بالاسم، أو «الدكتور نصحه بيها». القائمة بتمنع الغلط الشائع، مش كل غلط.
 - **مدة الشحن بتتقارن بالمدى، بس بالحد الأقل.** «شحن 2–4 أيام» في الصفحة وسياسة معلنة 5–9 أيام بتترفض، لأن أسرع مدة في الصفحة أسرع من أسرع مدة معلنة. أما «3–4 أيام» مع سياسة 2–5 فبتعدي، لأن أبطأ مدة في الصفحة جوه المدى.
 - **التحذيرات محتاجة حد يقراها.** في فرق بين خطأ بيوقف النشر وتحذير بيطبع للقراءة: «الأول في السعودية» و«أكتر من 5000 عميل» تحذيرات، مش أوامر.
@@ -228,7 +229,7 @@ A free skill pack for Arabic e-commerce stores on Salla, Zid and Shopify. It wri
 
 1. You fill the store profile once: market, dialect, shipping days, return policy, payment methods.
 2. You ask for the piece you need in your own words, in Arabic.
-3. You get the Salla/Zid field set, and a visible `[أكمل]` marker where a fact is missing instead of a guess. Shipping, return and payment claims are checked against the profile; a number written inside the copy itself, such as a durability claim or a price inside the description, is not tied to a profile field, so read the output before publishing.
+3. You get the Salla/Zid field set, and a visible `[أكمل]` marker where a fact is missing instead of a guess. The price written in the copy, the discount percentage, and the shipping, return and warranty windows are checked against the store file. Performance numbers such as a durability or battery claim are not tied to a field and pass as written, so read the output before publishing.
 
 ## Install
 
@@ -245,7 +246,7 @@ Keep the folder name `ar-store-copy`: it has to match `name` in `SKILL.md`. On c
 cd skills-and-tools/store-copy-ar
 python3 scripts/build_product_page.py examples/perfume-product.json
 python3 scripts/build_catalog.py examples/catalog.json --out build
-python3 tests/test_pack.py     # 149/149 cases passed
+python3 tests/test_pack.py     # 163/163 cases passed
 ```
 
 Python 3.8+, standard library only, no network. Exit codes: `0` clean, `1` content errors that block publishing, `2` the input file itself is broken.
@@ -260,11 +261,12 @@ Policies in the product file are numbers (`policy_facts`), and the build compare
 
 A page that says cash on delivery is available when the store set `cod: false` does not build. The build stops with one line naming the contradiction, and the page comes out under a "draft, do not publish" banner.
 
-The same applies to an undeclared free-shipping promise, a return or warranty window that disagrees with the declared number, a one-day delivery promise against a two-day minimum, a discount with no `offer` (before price, after price, end date), medical or guaranteed-result claims, and any field over the platform limit.
+The same applies to an undeclared free-shipping promise, a return or warranty window that disagrees with the declared number, a one-day delivery promise against a two-day minimum, a price written in the text that disagrees with the price field, a discount with no `offer` (before price, after price, end date), medical or guaranteed-result claims, and any field over the platform limit.
 
 ## What it does not do
 
 - It does not invent a price, a warranty, a delivery time or a certification.
+- Five numbers are checked against the file: a price written in the copy against `price`, an old price against `offer`, a discount percentage against the offer's two prices, a shipping window against `shipping_days` (only when it promises something faster than declared), and the return and warranty windows. A performance number such as a durability or battery claim is not tied to a field and passes as written.
 - The claim list is a floor, not a ceiling: a claim worded outside the list can pass.
 - A shipping window is compared on its fastest end: 2–4 days against a declared 5–9 is refused, while 3–4 days against a declared 2–5 passes.
 - Ad copy, WhatsApp replies and the season plan have no automated checker; they are reviewed by eye.
