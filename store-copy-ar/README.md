@@ -10,7 +10,7 @@
 
 1. تعبّي ملف المتجر مرة واحدة: السوق، اللهجة، مدة الشحن، سياسة الاسترجاع، طرق الدفع.
 2. تطلب القطعة اللي محتاجها بكلامك: «صفحة منتج للعطر الجديد»، «إعلانات سناب للحملة»، «خطة رمضان».
-3. يطلع المخرج على حقول سلة أو زد جاهزة، وكل رقم فيه مصدره ملف المتجر. ولو رقم ناقص يطلع مكانه `[أكمل]`، مش تخمين.
+3. يطلع المخرج على حقول سلة أو زد جاهزة، وكل رقم مكتوب في ملف المتجر بيوصل زي ما هو. الفحص بيقارن الشحن والاسترجاع والدفع بالسياسة المعلنة، لكن رقم زي «ثبات 30 ساعة» أو سعر مكتوب جوه نص الوصف مش بيتربط بحقل في الملف، فاقرا المخرج بعينك قبل النشر. ولو رقم ناقص يطلع مكانه `[أكمل]`، مش تخمين.
 
 لمنتجات كتير: أمر واحد يبني كل الصفحات، وملف CSV بيدخل على قالب الاستيراد، وتقرير مراجعة بعدد الحروف، ومعاينة HTML تشوفها قبل النشر.
 
@@ -228,7 +228,7 @@ A free skill pack for Arabic e-commerce stores on Salla, Zid and Shopify. It wri
 
 1. You fill the store profile once: market, dialect, shipping days, return policy, payment methods.
 2. You ask for the piece you need in your own words, in Arabic.
-3. You get the Salla/Zid field set, every number traceable to the profile, and a visible `[أكمل]` marker where a fact is missing instead of a guess.
+3. You get the Salla/Zid field set, and a visible `[أكمل]` marker where a fact is missing instead of a guess. Shipping, return and payment claims are checked against the profile; a number written inside the copy itself, such as a durability claim or a price inside the description, is not tied to a profile field, so read the output before publishing.
 
 ## Install
 
