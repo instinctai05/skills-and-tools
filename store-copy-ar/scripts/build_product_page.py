@@ -962,6 +962,78 @@ def check_policies(data):
     return errors, warnings
 
 
+PRICE_TOKEN = (r"(?:ريال|ريالاً|ريالا|ر\.س\.?|درهم|درهماً|دينار|ديناراً|جنيه|ج\.م\.?|"
+               r"SAR|AED|KWD|QAR|OMR|BHD|EGP|USD|\$)")
+PRICE_IN_COPY_RE = re.compile(
+    r"(?:(?:السعر|سعره|سعرها|بسعر|سعر)\s*[:：]?\s*)?(\d[\d,٫.]*)\s*" + PRICE_TOKEN,
+    re.IGNORECASE)
+PRICE_KEYWORD_RE = re.compile(r"(?:السعر|سعره|سعرها|بسعر)\s*[:：]?\s*(\d[\d,٫.]*)")
+PRICE_SKIP_BEFORE = re.compile(
+    r"(?:فوق|أكثر\s*من|اكثر\s*من|خصم|وفّر|وفر|توفير|بدل|بعد|إلى|الى|من)\s*$")
+
+
+def check_prices(data):
+    """A price written inside the copy has to be the price the shop charges.
+
+    The `price` field is what the cart will charge. A sentence that says
+    "السعر 99 ريال" while the field says 199 is the page promising a number the
+    customer will never pay, which is the error this checker exists to catch.
+    A discount's old price and a free-shipping threshold are not the price, so
+    they are read against `offer` and `free_shipping_over` instead of flagged.
+    """
+    errors = []
+    price = _money(data.get("price"))
+    if price is None:
+        return errors, []
+    allowed = {round(price, 2)}
+    offer = data.get("offer") if isinstance(data.get("offer"), dict) else {}
+    for key in ("original_price", "now_price"):
+        value = _money(offer.get(key))
+        if value is not None:
+            allowed.add(round(value, 2))
+    facts = _policy_facts(data)[0] or {}
+    if facts.get("free_shipping_over"):
+        allowed.add(round(float(facts["free_shipping_over"]), 2))
+
+    def flag(number, shown):
+        if round(number, 2) in allowed:
+            return False
+        errors.append(
+            f"سعر مكتوب في النص «{shown.strip()}» مش زي سعر المنتج ({price:g}) — "
+            f"عدّل الرقم في النص أو امسحه، السلة هتحسب {price:g} مهما كتبت")
+        return True
+
+    for field in _fields(data):
+        # the normaliser turns a thousands separator into a space, so "1,299"
+        # was read as "299" and flagged against a correct price
+        raw_field = re.sub(r"(?<=\d)[،,](?=\d{3}(?!\d))", "", bidi(field))
+        norm = _norm(raw_field)
+        if not norm:
+            continue
+        for m in PRICE_IN_COPY_RE.finditer(norm):
+            before = norm[max(0, m.start() - 18):m.start()]
+            if PRICE_SKIP_BEFORE.search(before):
+                continue
+            if re.search(r"\d\s*%", norm[max(0, m.start() - 6):m.end()]):
+                continue
+            number = _money(m.group(1))
+            if not number:
+                continue
+            if flag(number, m.group(0)):
+                break
+        else:
+            for m in PRICE_KEYWORD_RE.finditer(norm):
+                before = norm[max(0, m.start() - 18):m.start()]
+                if PRICE_SKIP_BEFORE.search(before):
+                    continue
+                number = _money(m.group(1))
+                if not number:
+                    continue
+                if flag(number, m.group(0)):
+                    break
+    return errors, []
+
+
 EGYPT = ["عايز", "عاوز", "خد ", "هيوصلك", "بتاع", "كمان", "خليك", "إيه", "ازاي", "مش "]
 GULF = ["تبي", "تبا", "وش ", "الحين", "خله", "خلّه", "ابيه", "شنو"]
 
@@ -1148,7 +1220,8 @@ def main():
         data.setdefault("alt", data["seo"].get("alt"))
 
     errors, warnings = [], []
-    for fn in (check_limits, check_specs, check_faq, check_claims, check_policies, check_quality):
+    for fn in (check_limits, check_specs, check_faq, check_claims, check_policies,
+               check_prices, check_quality):
         e, w = fn(data)
         errors += e
         warnings += w
