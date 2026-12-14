@@ -968,23 +968,31 @@ PRICE_IN_COPY_RE = re.compile(
     r"(?:(?:السعر|سعره|سعرها|بسعر|سعر)\s*[:：]?\s*)?(\d[\d,٫.]*)\s*" + PRICE_TOKEN,
     re.IGNORECASE)
 PRICE_KEYWORD_RE = re.compile(r"(?:السعر|سعره|سعرها|بسعر)\s*[:：]?\s*(\d[\d,٫.]*)")
-PRICE_SKIP_BEFORE = re.compile(
-    r"(?:فوق|أكثر\s*من|اكثر\s*من|خصم|وفّر|وفر|توفير|بدل|بعد|إلى|الى|من)\s*$")
+PRICE_BEFORE_RE = re.compile(PRICE_TOKEN + r"\s*(\d[\d,٫.]*)", re.IGNORECASE)
+# words that say what the money is for
+PRICE_WORD_RE = re.compile(r"(?:السعر|سعر|سعره|سعرها|بسعر|بعد\s+(?:الخصم|العرض)|يبدأ\s+من|تبدأ\s+من)")
+OTHER_MONEY_RE = re.compile(
+    r"(?:شحن|توصيل|هدية|هديه|كوبون|قسيمة|رصيد|بقيمة|قيمته|قيمتها|وفر|وفّر|توفير|خصم|"
+    r"فوق|أكثر\s+من|اكثر\s+من|أقل\s+من|اقل\s+من|حبتين|قطعتين|عبوتين|علبتين|"
+    r"(?:\d+|ثلاث|اربع|أربع)\s+(?:حبات|قطع|عبوات|علب)|بدل)")
+OTHER_AFTER_RE = re.compile(
+    r"^\s*(?:(?:ل|لل)?(?:شحن|توصيل|هدية)|لليوم|باليوم|في\s+اليوم|للبخة|للكوب)")
+RANGE_BEFORE_RE = re.compile(r"من\s+\d[\d.]*\s*(?:\S+\s+)?(?:إلى|الى|ل)\s*$")
 
 
 def check_prices(data):
     """A price written inside the copy has to be the price the shop charges.
 
-    The `price` field is what the cart will charge. A sentence that says
-    "السعر 99 ريال" while the field says 199 is the page promising a number the
-    customer will never pay, which is the error this checker exists to catch.
-    A discount's old price and a free-shipping threshold are not the price, so
-    they are read against `offer` and `free_shipping_over` instead of flagged.
+    The `price` field is what the cart will charge, so "السعر 99 ريال" next to a
+    field that says 199 is refused. Money that is visibly something else (a
+    shipping fee, a gift, a bundle of two, a saving) has no field to compare
+    with: it is reported as a warning for the owner to read, never passed
+    silently and never used to block the page.
     """
-    errors = []
+    errors, warnings = [], []
     price = _money(data.get("price"))
     if price is None:
-        return errors, []
+        return errors, warnings
     allowed = {round(price, 2)}
     offer = data.get("offer") if isinstance(data.get("offer"), dict) else {}
     for key in ("original_price", "now_price"):
@@ -995,43 +1003,42 @@ def check_prices(data):
     if facts.get("free_shipping_over"):
         allowed.add(round(float(facts["free_shipping_over"]), 2))
 
-    def flag(number, shown):
-        if round(number, 2) in allowed:
-            return False
-        errors.append(
-            f"سعر مكتوب في النص «{shown.strip()}» مش زي سعر المنتج ({price:g}) — "
-            f"عدّل الرقم في النص أو امسحه، السلة هتحسب {price:g} مهما كتبت")
-        return True
-
     for field in _fields(data):
         # the normaliser turns a thousands separator into a space, so "1,299"
-        # was read as "299" and flagged against a correct price
-        raw_field = re.sub(r"(?<=\d)[،,](?=\d{3}(?!\d))", "", bidi(field))
-        norm = _norm(raw_field)
-        if not norm:
-            continue
-        for m in PRICE_IN_COPY_RE.finditer(norm):
-            before = norm[max(0, m.start() - 18):m.start()]
-            if PRICE_SKIP_BEFORE.search(before):
+        # was read as "299"; it also drops the riyal and dollar signs
+        raw = re.sub(r"(?<=\d)[،,](?=\d{3}(?!\d))", "", bidi(field))
+        raw = raw.replace("\ufdfc", " ريال ").replace("$", " USD ")
+        norm = _norm(raw)
+        found = {}
+        for regex in (PRICE_IN_COPY_RE, PRICE_KEYWORD_RE, PRICE_BEFORE_RE):
+            for m in regex.finditer(norm):
+                found.setdefault(m.start(1), m)
+        for start in sorted(found):
+            m = found[start]
+            number = _money(m.group(1).rstrip("."))
+            if not number or round(number, 2) in allowed:
                 continue
-            if re.search(r"\d\s*%", norm[max(0, m.start() - 6):m.end()]):
+            if re.match(r"\s*%", norm[m.end(1):]):
                 continue
-            number = _money(m.group(1))
-            if not number:
+            # only the clause the number sits in says what it is
+            clause = re.split(r"[،؟!]|\.(?!\d)", norm[:start])[-1]
+            price_at = max((w.start() for w in PRICE_WORD_RE.finditer(clause)), default=-1)
+            other_at = max((w.start() for w in OTHER_MONEY_RE.finditer(clause)), default=-1)
+            # "بعد الخصم" names the price even though it contains "خصم"
+            after_discount = re.search(r"بعد\s+(?:الخصم|العرض)", clause)
+            other = (other_at > price_at and not after_discount) \
+                or OTHER_AFTER_RE.search(norm[m.end():]) \
+                or RANGE_BEFORE_RE.search(clause)
+            shown = m.group(0).strip()
+            if other:
+                warnings.append(
+                    f"مبلغ «{shown}» مالوش حقل يتقارن بيه (شحن، هدية، كمية…) — راجعه بنفسك")
                 continue
-            if flag(number, m.group(0)):
-                break
-        else:
-            for m in PRICE_KEYWORD_RE.finditer(norm):
-                before = norm[max(0, m.start() - 18):m.start()]
-                if PRICE_SKIP_BEFORE.search(before):
-                    continue
-                number = _money(m.group(1))
-                if not number:
-                    continue
-                if flag(number, m.group(0)):
-                    break
-    return errors, []
+            errors.append(
+                f"سعر مكتوب في النص «{shown}» مش زي سعر المنتج ({price:g}) — "
+                f"عدّل الرقم في النص أو امسحه، السلة هتحسب {price:g} مهما كتبت")
+            break
+    return errors, warnings
 
 
 EGYPT = ["عايز", "عاوز", "خد ", "هيوصلك", "بتاع", "كمان", "خليك", "إيه", "ازاي", "مش "]
