@@ -619,6 +619,19 @@ def catalog_copy(label, bullet, want):
 catalog_copy("price-mismatch", "السعر 99 ريال بس", 1)
 catalog_copy("price-match", "السعر 199 ريال بس", 0)
 
+# 21d. money that is not the product price warns; wrong prices still block
+for label, phrase in [("from-price", "يبدأ من 99 ريال"), ("after-discount", "السعر بعد الخصم 99 ريال"),
+                      ("riyal-sign", "99 \ufdfc فقط"), ("dollar-first", "فقط $99"),
+                      ("after-free-ship", "الشحن مجاني والسعر 99 ريال")]:
+    code, _, err = run([PAGE, "--check", write(dict(copy.deepcopy(BASE), bullets=[phrase]), "blk-" + label)])
+    case("copy price blocks %s" % label, "سعر مكتوب في النص" in err, err.strip()[-80:])
+for label, phrase in [("ship-fee", "الشحن 25 ريال لكل الطلبات"), ("gift", "هدية بقيمة 50 ريال"),
+                      ("bundle", "اطلب حبتين بـ 350 ريال"), ("range", "الأسعار من 150 إلى 250 ريال"),
+                      ("per-day", "أقل من 1 ريال لليوم")]:
+    code, _, err = run([PAGE, "--check", write(dict(copy.deepcopy(BASE), bullets=[phrase]), "wrn-" + label)])
+    case("copy money warns %s" % label,
+         "مالوش حقل" in err and "سعر مكتوب في النص" not in err, err.strip()[-80:])
+
 # report
 failed = [name for name, ok, _ in results if not ok]
 for name, ok, detail in results:
