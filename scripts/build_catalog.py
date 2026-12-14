@@ -45,6 +45,9 @@ from build_product_page import (  # noqa: E402
     render,
     text,
     as_text,
+    check_quality,
+    _money,
+    _price_line,
 )
 
 CURRENCY = {
@@ -92,10 +95,10 @@ def build_preview(store, items, path):
     for p, page in items:
         name = html.escape(bidi(as_text(p.get("name"))))
         short = html.escape(bidi(as_text(p.get("short_description"))))
-        raw_price = as_text(p.get("price")) or as_text(p.get("price_note"))
         cur_code = as_text(store.get("currency"))
         cur = CURRENCY.get(cur_code.upper(), cur_code)
-        price = html.escape(f"{raw_price} {cur}".strip())
+        price = html.escape(bidi(_price_line(dict(p, currency=cur))))
+        result = html.escape(bidi(as_text(p.get("result_line"))))
         bullets = "".join(f"<li>{html.escape(bidi(b))}</li>" for b in (p.get("bullets") or []))
         specs = "".join(
             f"<tr><th>{html.escape(k)}</th><td>{html.escape(bidi(str(v)))}</td></tr>"
@@ -109,11 +112,14 @@ def build_preview(store, items, path):
             f"<h3>{html.escape(bidi(q.get('q','')))}</h3><p>{html.escape(bidi(q.get('a','')))}</p>"
             for q in (p.get("faq") or []) if isinstance(q, dict)
         )
+        draft = ('<p class="draft">مسودة — لا تنشر</p>'
+                 if page.startswith("> **مسودة") else "")
         rows.append(f"""
 <article>
-  <h2>{name}</h2>
+  {draft}<h2>{name}</h2>
   <p class="price">{price}</p>
   <p class="short">{short}</p>
+  <p class="short">{result}</p>
   <ul>{bullets}</ul>
   <table>{specs}</table>
   {before_html}
@@ -128,6 +134,7 @@ def build_preview(store, items, path):
  main{{max-width:760px;margin:0 auto;padding:24px}}
  article{{background:#fff;border:1px solid #e6e6ea;border-radius:12px;padding:20px;margin:18px 0}}
  h2{{margin:0 0 6px;font-size:20px}} .price{{color:#0a7f45;font-weight:600;margin:0 0 10px}}
+ .draft{{color:#b42318;font-weight:700;margin:0 0 8px}}
  .short{{color:#3c4048}} ul{{padding-inline-start:20px}} li{{margin:6px 0}}
  table{{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px}}
  th,td{{border:1px solid #e6e6ea;padding:8px;text-align:start}} th{{background:#fafafa;width:40%}}
@@ -148,6 +155,8 @@ def _description_cell(product):
     lines = []
     if text(product.get("short_description")):
         lines.append(text(product["short_description"]))
+    if text(product.get("result_line")):
+        lines.append(text(product["result_line"]))
     bullets = [text(b) for b in (product.get("bullets") or []) if text(b)]
     if bullets:
         lines.extend("• " + b for b in bullets)
@@ -170,6 +179,15 @@ def _description_cell(product):
 
 
 NUMERIC_COLUMNS = ("price", "stock")
+
+
+def _csv_price(value):
+    """A plain number for the import template; anything unreadable stays as written."""
+    raw = as_text(value)
+    amount = _money(raw)
+    if amount is None:
+        return raw
+    return str(int(amount)) if amount == int(amount) else f"{amount:.2f}"
 
 
 def _formula_lead(value):
@@ -269,7 +287,7 @@ def main():
             # report every problem and skip it instead of crashing halfway
             errors += [f"#{i}: {x}" for x in shape]
             continue
-        for fn in (check_limits, check_specs, check_faq, check_claims, check_policies):
+        for fn in (check_limits, check_specs, check_faq, check_claims, check_policies, check_quality):
             e, w = fn(p)
             product_errors += e
             errors += [f"#{i}: {x}" for x in e]
@@ -300,7 +318,7 @@ def main():
             "name": bidi(title),
             "short_description": bidi(text(p.get("short_description"))),
             "description": bidi(_description_cell(p)),
-            "price": as_text(p.get("price")),
+            "price": _csv_price(p.get("price")),
             "stock": as_text(p.get("stock")),
             "seo_title": bidi(text(seo.get("title"))),
             "meta_description": bidi(text(seo.get("meta"))),
