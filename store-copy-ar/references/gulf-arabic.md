@@ -3,7 +3,7 @@
 Read this before writing a single line. It exists because most Arabic store copy fails in the same
 five ways, and none of them are about grammar.
 
-اقرأ هذا قبل ما تكتب سطر واحد. أكثر النصوص العربية في المتاجر تفشل في نفس خمس نقاط، وولا واحدة
+اقرأ هذا قبل ما تكتب سطر واحد. أكثر النصوص العربية في المتاجر تفشل في نفس خمس نقاط، ولا واحدة
 منها في النحو.
 
 ---
