@@ -11,6 +11,7 @@
 - التثبيت: [store-copy-ar/INSTALL.md](./store-copy-ar/INSTALL.md)
 - طريقة الاستخدام: [store-copy-ar/README.md](./store-copy-ar/README.md)
 - الرخصة: [store-copy-ar/LICENSE.md](./store-copy-ar/LICENSE.md)، مجانية للاستخدام والتعديل
+- دليل التاجر بالصور، خطوة بخطوة: [docs/merchant-guide.md](./docs/merchant-guide.md)
 
 ## إضافة مهارة جديدة
 
@@ -23,5 +24,7 @@ Arabic-first skills for Claude and other AI assistants. Each skill lives in its 
 Currently available:
 
 - **store-copy-ar**: writes and checks Arabic e-commerce copy for Salla, Zid and Shopify stores: product pages, ad copy, WhatsApp replies and seasonal campaign calendars, including a full catalogue build. It refuses any number or promise the store file does not back. Install and usage: [store-copy-ar/README.md](./store-copy-ar/README.md).
+
+A step-by-step illustrated guide for a store owner who has never used a terminal: [docs/merchant-guide.md](./docs/merchant-guide.md).
 
 Licence: free to use and modify, see [store-copy-ar/LICENSE.md](./store-copy-ar/LICENSE.md).
