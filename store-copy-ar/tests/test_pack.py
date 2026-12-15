@@ -632,6 +632,17 @@ for label, phrase in [("ship-fee", "الشحن 25 ريال لكل الطلبات
     case("copy money warns %s" % label,
          "مالوش حقل" in err and "سعر مكتوب في النص" not in err, err.strip()[-80:])
 
+# 21e. promises found by a trial run: each one used to pass clean
+for label, phrase, want in [
+        ("tomorrow", "يوصلك بكرة", "أسرع من المعلن"),
+        ("abroad", "نشحن لمصر والأردن", "مش مذكور في سياسة الشحن"),
+        ("opened", "استرجاع خلال 14 يوم حتى لو فتحت العبوة", "بتلغي شرط الاسترجاع"),
+        ("licence", "مرخص من هيئة الغذاء والدواء", "مرخص"),
+        ("hours", "يثبت 72 ساعة على الثوب", "من غير مصدر"),
+        ("comma-dialect", "تبي، عايز", "لهجة مختلطة")]:
+    code, out, err = run([PAGE, "--check", write(dict(copy.deepcopy(BASE), bullets=[phrase]), "trial-" + label)])
+    case("trial claim caught: %s" % label, want in out + err, (out + err).strip()[-90:])
+
 # report
 failed = [name for name, ok, _ in results if not ok]
 for name, ok, detail in results:
