@@ -113,7 +113,7 @@ sentence and ordinary copy in the next.
 
 - A promise of free shipping or "on us", a warranty length or a free return: an error unless the
   same words are declared in the product's `policies`. A "100% أصلي" authenticity claim is an error
-  unless `policies` carries an `الأصالة` line saying where the goods come from and that the invoice
+  unless `policies` carries an `الأصالة` line (the owner asking for "أصلي" is not enough on its own) saying where the goods come from and that the invoice
   ships with the order. A delivery speed faster than a day ("خلال يوم واحد", "نفس اليوم") is a
   shipping policy too: an error unless the declared shipping says the same.
 - A discount, a percentage off, a countdown ("لفترة محدودة", "الكمية محدودة") or "آخر ٣ قطع" with no
