@@ -31,6 +31,7 @@ LIMITS = {
 
 # claims that need a source in the profile, or must go
 BANNED = [
+    "مرخص", "مصرح من",
     "مضمون", "نتائج مضمونة", "أفضل سعر", "أرخص سعر", "رقم واحد", "الأفضل في",
     "يشفي", "علاج", "بدون أعراض", "ينحّف", "تنحيف مضمون", "أرباح", "دخل مضمون",
     "طبيعي 100%", "معتمد", "فوري", "سحري", "ثوري",
@@ -57,6 +58,8 @@ FREE_PATTERNS = [
     r"على\s*حساب(?:نا|ه|ها|المتجر)", r"free\s+shipping",
     r"ما\s*عليك\s*(?:أي\s*)?(?:تكلفة|مبلغ|شي)", r"بدون\s*تكلفة", r"بلا\s*تكلفة",
     r"تكلفة\s*الشحن\s*علينا", r"الشحن\s*مجاناً",
+    r"(?:شحن\s*)?(?:ال)?(?:إرجاع|ارجاع|استرجاع|مرتجع)\s*(?:علينا|على\s*المتجر)",
+    r"ترجيع\s*(?:الشحنة|الطلب|المنتج)\s*علينا",
     r"ضمان\s*(?:سنة|سنوات|سنتين|مدى\s*الحياة|كامل|شامل)",
     r"ضمان\s*\d+\s*(?:سنة|سنوات|شهر|شهور|أشهر|يوم|أيام)",
     r"ضمان\s*(?:سنتين|سنتان|ثلاث|أربع|خمس|ست|سبع|ثمان|تسع|عشر)\s*"
@@ -76,7 +79,7 @@ TIME_TOKENS = ("نفس اليوم", "ساعة", "ساعتين", "يوم واحد
 AUTH_RE = re.compile(
     r"أصلي\s*(?:100|١٠٠)"
     r"|(?:100|١٠٠)\s*%\s*أصلي"
-    r"|(?:أصلي|أصلية)[^.،]{0,15}(?:مئة|مية|١٠٠)\s*(?:بالمئة|بالميه|في\s*المية|%)"
+    r"|(?:أصلي|أصلية)[^.،]{0,15}(?:مئة|مية|١٠٠)\s*(?:بالمئة|بالمئه|بالمية|بالميه|في\s*المية|%)"
 )
 FREE_RE = re.compile("|".join(FREE_PATTERNS))
 
@@ -240,7 +243,7 @@ def check_specs(data):
 # goods a buyer fears are fake. Read from the name only; `authenticity_question`
 # in the product file overrides it either way.
 COUNTERFEIT_PRONE = re.compile(
-    r"عطر|دهن|عود|بخور|عسل|زيت|سيروم|كريم|مكياج|مكمل|فيتامين|سماعة|سماعه|شاحن|باور\s*بانك"
+    r"عطر|مسك|دهن|عود|بخور|عسل|زيت|سيروم|كريم|مكياج|مكمل|فيتامين|سماعة|سماعه|شاحن|باور\s*بانك"
     r"|ساعة\s*(?:يد|ذكية)|نظارة|ماركة|براند")
 
 
@@ -786,6 +789,10 @@ def _delivery_days(clause):
         days.add(0)
     if "يومين" in clause:
         days.add(2)
+    if NEXT_DAY_RE.search(clause):
+        days.add(1)
+    if TODAY_RE.search(clause):
+        days.add(0)
     return days
 
 
@@ -818,6 +825,66 @@ def _topic_days(norm, pattern, skip_after=()):
             continue
         found |= _durations(re.split(r"[،.؛!؟]", tail)[0])
     return found
+
+
+# places outside the home market: shipping there is a promise the store has to make
+DEST_RE = re.compile(
+    r"(?<![\u0621-\u065F])(?:و)?(?:(?:لل|بال|ال)(كويت|بحرين|إمارات|امارات|خليج|عراق|أردن|اردن)"
+    r"|(?:ل|لـ)?(قطر|مصر|عمان))(?![\u0621-\u065F])"
+    r"|(كل\s*دول|جميع\s*(?:دول|أنحاء\s*العالم)|دولي(?:ا|اً)?|(?:لكل|حول)\s*العالم)")
+DELIVERS_RE = re.compile(r"شحن|توصيل|يوصل|نوصل|نوصّل")
+NO_DELIVERY_RE = re.compile(r"(?:^|\s)(?:ما|لا|مش|مو|لسه\s*ما|حاليا\s*ما)\s*(?:ن|ب)?(?:نشحن|شحن|نوصل|يوصل|توصيل)")
+NEXT_DAY_RE = re.compile(r"(?:يوصل|يوصلك|توصيل|التوصيل|نوصلك|يصلك)(?:\s+(?:طلبك|الطلب))?\s+(?:بكرة|بكره|بكرا|غدا|غداً|باليوم\s*التالي|اليوم\s*التالي)")
+TODAY_RE = re.compile(r"(?:يوصل|يوصلك|توصيل|التوصيل|نوصلك|يصلك)(?:\s+(?:طلبك|الطلب))?\s+اليوم(?!\s*التالي)")
+OPENED_RE = re.compile(r"(?:حتى\s*(?:لو|و)?|ولو)\s*(?:(?:كانت?|العبوة|المنتج)\s*)?(?:فتحت\S*|استخدمت\S*|مستخدم\S*|مفتوح\S*)|بدون\s*(?:أي\s*)?شروط|بدون\s*(?:أي\s*)?شرط")
+LASTING_HOURS_RE = re.compile(r"يثبت|ثبات|يدوم|تدوم")
+
+
+def check_reach(data):
+    """Where the store delivers, and on what condition it takes goods back."""
+    errors, warnings = [], []
+    declared = data.get("policies") if isinstance(data.get("policies"), dict) else {}
+    ship = _norm(bidi(" ".join(str(v) for k, v in declared.items() if k == "الشحن")))
+    returns = _norm(" ".join(str(v) for k, v in declared.items() if k == "الاسترجاع"))
+    specs = data.get("specs") if isinstance(data.get("specs"), dict) else {}
+    lasting = set()
+    for key, value in specs.items():
+        entry = _norm(bidi(f"{key} {value}"))
+        if LASTING_HOURS_RE.search(entry):
+            lasting |= set(re.findall(r"\d+", entry))
+    confirmed = data.get("lasting_hours")
+    for value in confirmed if isinstance(confirmed, list) else [confirmed]:
+        if _is_number(value):
+            lasting.add(f"{value:g}")
+
+    for field in _fields(data):
+        for sentence in re.split(r"[.؟!\n](?!\d)", _norm(bidi(field)) + "."):
+            if DELIVERS_RE.search(sentence) and not NO_DELIVERY_RE.search(sentence) \
+                    and not RETURN_RE.search(sentence):
+                for m in DEST_RE.finditer(sentence):
+                    place = next(g for g in m.groups() if g)
+                    gulf = place in ("كويت", "بحرين", "إمارات", "امارات", "قطر", "عمان")
+                    if place in ship or (gulf and "خليج" in ship):
+                        continue
+                    errors.append(f"الصفحة بتوعد بالشحن لـ«{place}» ومش مذكور في سياسة الشحن")
+                    break
+            opened = OPENED_RE.search(sentence)
+            if opened and RETURN_RE.search(sentence) and opened.group(0) not in returns \
+                    and not re.search(r"(?:^|\s)(?:ما|لا|مش|غير)\s", sentence):
+                errors.append(f"«{opened.group(0).strip()}» بتلغي شرط الاسترجاع، ومش معلنة في policies")
+            if LASTING_HOURS_RE.search(sentence) and re.search(r"\d+\s*(?:ساعة|ساعات)", sentence):
+                hours = set()
+                for m in re.finditer(r"(\d+)(?:\s*(?:إلى|الى|ل)\s*(\d+))?\s*(?:ساعة|ساعات)", sentence):
+                    hours |= {g for g in m.groups() if g}
+                if hours - lasting:
+                    warnings.append(
+                        f"مدة ثبات ({'، '.join(sorted(hours - lasting))} ساعة) من غير مصدر — لو جربتها فعلاً ضيف lasting_hours في ملف المنتج")
+
+    blob = _norm(all_text(data))
+    stated = _norm(" ".join(f"{k} {v}" for k, v in declared.items()))
+    if "فاتورة ضريبية" in blob and "فاتورة" not in stated:
+        warnings.append("الصفحة بتذكر «فاتورة ضريبية» ومش مذكورة في policies — اتأكد إنك بتصدرها")
+    return list(dict.fromkeys(errors)), list(dict.fromkeys(warnings))
 
 
 def check_policies(data):
@@ -957,7 +1024,7 @@ def check_policies(data):
         for m in AUTH_RE.finditer(norm):
             if not _negated(norm, m.start()):
                 add(f"«{m.group(0).strip()}» ادعاء أصالة — أضف سطر «الأصالة» في policies "
-                    f"(المصدر والفاتورة) أو احذف الرقم")
+                    f"(المصدر والفاتورة) أو احذف ادعاء الأصالة كله")
                 break
     return errors, warnings
 
@@ -1041,13 +1108,13 @@ def check_prices(data):
     return errors, warnings
 
 
-EGYPT = ["عايز", "عاوز", "خد ", "هيوصلك", "بتاع", "كمان", "خليك", "إيه", "ازاي", "مش "]
+EGYPT = ["عايز", "عاوز", "خد ", "هيوصلك", "بتاع", "كمان", "خليك", "ازاي", "مش "]
 GULF = ["تبي", "تبا", "وش ", "الحين", "خله", "خلّه", "ابيه", "شنو"]
 
 
 def _has_word(blob, word):
     """A dialect marker counts as a whole word only: "تبان" is not "تبا"."""
-    pattern = r"(?<![\u0600-\u06FF])[وف]?" + re.escape(word.strip()) + r"(?![\u0600-\u06FF])"
+    pattern = r"(?<![\u0621-\u065F])[وف]?" + re.escape(word.strip()) + r"(?![\u0621-\u065F])"
     return re.search(pattern, blob) is not None
 
 
@@ -1227,7 +1294,7 @@ def main():
         data.setdefault("alt", data["seo"].get("alt"))
 
     errors, warnings = [], []
-    for fn in (check_limits, check_specs, check_faq, check_claims, check_policies,
+    for fn in (check_limits, check_specs, check_faq, check_claims, check_policies, check_reach,
                check_prices, check_quality):
         e, w = fn(data)
         errors += e
